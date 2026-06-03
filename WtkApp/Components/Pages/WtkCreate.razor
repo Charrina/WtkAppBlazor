@@ -1,0 +1,65 @@
+@page "/wtkcreate"
+@rendermode InteractiveServer
+@layout StartLayout
+@using WtkApp.Models
+@using WtkApp.Models.Dto
+@inject WtkCreateState WkCreateState
+@inject NavigationManager Navigation
+
+<PageTitle>Wettkampf Infos</PageTitle>
+
+<h1>Wettkampf erstellen – Infos</h1>
+
+<EditForm Model="veranstaltung" OnValidSubmit="HandleValidSubmit" class="mt-4">
+    <DataAnnotationsValidator />
+    <ValidationSummary />
+
+    <div class="mb-3">
+        <label class="form-label">Name</label>
+        <InputText class="form-control" @bind-Value="veranstaltung.Name" placeholder="Wettkampfname eingeben" />
+    </div>
+
+    <div class="mb-3">
+        <label class="form-label">Ort</label>
+        <InputText class="form-control" @bind-Value="veranstaltung.Ort" placeholder="Veranstaltungsort eingeben" />
+    </div>
+
+    <div class="mb-3">
+        <label class="form-label">Datum</label>
+        <InputDate class="form-control" @bind-Value="veranstaltung.Datum" />
+    </div>
+
+    <div class="mb-3">
+        <label class="form-label">Veranstaltungstyp</label>
+        <InputSelect class="form-select" @bind-Value="veranstaltung.Veranstaltungstyp">
+            <option value="">– bitte wählen –</option>
+            <option value="Vereinsmeisterschaft">Vereinsmeisterschaft</option>
+            <option value="Kreismeisterschaft">Kreismeisterschaft</option>
+            <option value="Landesmeisterschaft">Landesmeisterschaft</option>
+            <option value="Deutsche Meisterschaft">Deutsche Meisterschaft</option>
+            <option value="Pokalwettkampf">Pokalwettkampf</option>
+            <option value="Freundschaftswettkampf">Freundschaftswettkampf</option>
+        </InputSelect>
+    </div>
+
+    <div class="mt-4">
+        <button type="submit" class="btn btn-success">Wettkampf speichern</button>
+    </div>
+</EditForm>
+
+@if (gespeichert)
+{
+    <div class="alert alert-success mt-3">Wettkampf wurde gespeichert.</div>
+}
+
+@code {
+    private Veranstaltung veranstaltung = new();
+    private bool gespeichert = false;
+
+    private void HandleValidSubmit()
+    {
+        gespeichert = true;
+        veranstaltung = new();
+    }
+}
+
