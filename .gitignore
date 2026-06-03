@@ -13,8 +13,9 @@ _site/
 !*.slnLaunch.user
 *.userosscache
 *.sln.docstates
-.vscode/
+.vscode/*
 !.vscode/extensions.json
+!.vscode/launch.json
 !.vscode/settings.json
 *.userprefs
 
