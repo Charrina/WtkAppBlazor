@@ -1,0 +1,266 @@
+@page "/gymnetcreate"
+@rendermode InteractiveServer
+@layout StartLayout
+@using ClosedXML.Excel
+@using WtkApp.Models
+@using WtkApp.Models.Dto
+@inject WtkCreateState WkCreateState
+@inject NavigationManager Navigation
+
+<PageTitle>Gymnet Create</PageTitle>
+
+<h1>Erstelle einen neuen Wettkampf mit hilfe einer Gymnet Excel</h1>
+
+<div class="mb-3">
+    <InputFile OnChange="HandleFileSelected" accept=".xlsx,.xls" />
+</div>
+
+@if (!string.IsNullOrEmpty(errorMessage))
+{
+    <div class="alert alert-danger">@errorMessage</div>
+}
+
+@if (wettkampfListe.Count > 0)
+{
+    <h3 class="mt-4">
+        <button class="btn btn-link text-decoration-none text-dark p-0 fs-5 fw-bold"
+                @onclick="() => showWettkampf = !showWettkampf">
+            @(showWettkampf ? "▼" : "►") Wettkampfdaten
+            <span class="badge bg-secondary ms-2">@wettkampfListe.Count</span>
+        </button>
+    </h3>
+    @if (showWettkampf)
+    {
+        <div style="overflow-x:auto;">
+            <table class="table table-bordered table-sm">
+                <thead class="table-dark">
+                    <tr>
+                        <th>Wettkampfnummer</th>
+                        <th>Wettkampfname</th>
+                        <th>WettkampfID</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var w in wettkampfListe)
+                    {
+                        <tr>
+                            <td>@w.Wettkampfnummer</td>
+                            <td>@w.Wettkampfname</td>
+                            <td>@w.WettkampfID</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+}
+
+@if (vereinListe.Count > 0)
+{
+    <h3 class="mt-4">
+        <button class="btn btn-link text-decoration-none text-dark p-0 fs-5 fw-bold"
+                @onclick="() => showVerein = !showVerein">
+            @(showVerein ? "▼" : "►") Vereinsdaten
+            <span class="badge bg-secondary ms-2">@vereinListe.Count</span>
+        </button>
+    </h3>
+    @if (showVerein)
+    {
+        <div style="overflow-x:auto;">
+            <table class="table table-bordered table-sm">
+                <thead class="table-dark">
+                    <tr>
+                        <th>Vereinsnummer</th>
+                        <th>Vereinskurzname</th>
+                        <th>AdminName</th>
+                        <th>AdminVorname</th>
+                        <th>AdminTelefon</th>
+                        <th>AdminEmail</th>
+                        <th>VereinsID</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var v in vereinListe)
+                    {
+                        <tr>
+                            <td>@v.Vereinsnummer</td>
+                            <td>@v.Vereinskurzname</td>
+                            <td>@v.AdminName</td>
+                            <td>@v.AdminVorname</td>
+                            <td>@v.AdminTelefon</td>
+                            <td>@v.AdminEmail</td>
+                            <td>@v.VereinsID</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+}
+
+@if (teilnehmerListe.Count > 0)
+{
+    <h3 class="mt-4">
+        <button class="btn btn-link text-decoration-none text-dark p-0 fs-5 fw-bold"
+                @onclick="() => showTeilnehmer = !showTeilnehmer">
+            @(showTeilnehmer ? "▼" : "►") Teilnehmerdaten
+            <span class="badge bg-secondary ms-2">@teilnehmerListe.Count</span>
+        </button>
+    </h3>
+    @if (showTeilnehmer)
+    {
+        <div style="overflow-x:auto;">
+            <table class="table table-bordered table-sm">
+                <thead class="table-dark">
+                    <tr>
+                        <th>Wettkampfnummer</th>
+                        <th>PersonID</th>
+                        <th>Name</th>
+                        <th>Vorname</th>
+                        <th>Geburt</th>
+                        <th>Vereinsnummer</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var t in teilnehmerListe)
+                    {
+                        <tr>
+                            <td>@t.Wettkampfnummer</td>
+                            <td>@t.PersonID</td>
+                            <td>@t.Name</td>
+                            <td>@t.Vorname</td>
+                            <td>@t.Geburt</td>
+                            <td>@t.Vereinsnummer</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+}
+
+
+@if (wettkampfListe.Count > 0 || vereinListe.Count > 0 || teilnehmerListe.Count > 0)
+{
+    <div class="mt-4">
+        <button class="btn btn-primary" @onclick="WeiterClick">Weiter ►</button>
+    </div>
+}
+
+@code {
+    private List<Teilnehmer> teilnehmerListe = new();
+    private List<Wettkampf> wettkampfListe = new();
+    private List<Verein> vereinListe = new();
+    private string errorMessage = string.Empty;
+
+    private bool showWettkampf = false;
+    private bool showVerein = false;
+    private bool showTeilnehmer = false;
+
+    private async Task HandleFileSelected(InputFileChangeEventArgs e)
+    {
+        teilnehmerListe.Clear();
+        wettkampfListe.Clear();
+        vereinListe.Clear();
+        errorMessage = string.Empty;
+
+        var file = e.File;
+        if (file is null) return;
+
+        if (!file.Name.EndsWith(".xlsx", StringComparison.OrdinalIgnoreCase) &&
+            !file.Name.EndsWith(".xls", StringComparison.OrdinalIgnoreCase))
+        {
+            errorMessage = "Bitte eine Excel-Datei (.xlsx oder .xls) auswählen.";
+            return;
+        }
+
+        try
+        {
+            using var stream = new MemoryStream();
+            await file.OpenReadStream(maxAllowedSize: 10 * 1024 * 1024).CopyToAsync(stream);
+            stream.Position = 0;
+
+            using var workbook = new XLWorkbook(stream);
+            var worksheet = workbook.Worksheets.First();
+            var rows = worksheet.RangeUsed()?.RowsUsed().ToList();
+
+            if (rows is null || rows.Count < 2)
+            {
+                errorMessage = "Die Excel-Datei enthält keine Daten.";
+                return;
+            }
+
+            // Erste Zeile als Header – Spaltennamen auf Index mappen
+            var headers = rows[0].Cells()
+                .Select(c => c.GetValue<string>().Trim())
+                .ToList();
+
+            int Col(string name) => headers.IndexOf(name);
+
+            var seenWettkampfIds = new HashSet<string>();
+            var seenVereinsIds   = new HashSet<string>();
+
+            foreach (var row in rows.Skip(1))
+            {
+                var cells = row.Cells(1, headers.Count)
+                               .Select(c => c.GetValue<string>())
+                               .ToList();
+
+                // Zeilen ohne PersonID enthalten keine Teilnehmerdaten → überspringen
+                if (string.IsNullOrWhiteSpace(GetCell(cells, Col("PersonID"))))
+                    continue;
+
+                teilnehmerListe.Add(new Teilnehmer
+                {
+                    Wettkampfnummer = GetCell(cells, Col("Wettkampfnummer")),
+                    PersonID        = GetCell(cells, Col("PersonID")),
+                    Name            = GetCell(cells, Col("Name")),
+                    Vorname         = GetCell(cells, Col("Vorname")),
+                    Geburt          = GetCell(cells, Col("Geburt")),
+                    Vereinsnummer   = GetCell(cells, Col("Vereinsnummer"))
+                });
+
+                var wettkampfId = GetCell(cells, Col("WettkampfID"));
+                if (!string.IsNullOrWhiteSpace(wettkampfId) && seenWettkampfIds.Add(wettkampfId))
+                {
+                    wettkampfListe.Add(new Wettkampf
+                    {
+                        Wettkampfnummer = GetCell(cells, Col("Wettkampfnummer")),
+                        Wettkampfname   = GetCell(cells, Col("Wettkampfname")),
+                        WettkampfID     = wettkampfId
+                    });
+                }
+
+                var vereinsId = GetCell(cells, Col("VereinsID"));
+                if (!string.IsNullOrWhiteSpace(vereinsId) && seenVereinsIds.Add(vereinsId))
+                {
+                    vereinListe.Add(new Verein
+                    {
+                        Vereinsnummer   = GetCell(cells, Col("Vereinsnummer")),
+                        Vereinskurzname = GetCell(cells, Col("Vereinskurzname")),
+                        AdminName       = GetCell(cells, Col("AdminName")),
+                        AdminVorname    = GetCell(cells, Col("AdminVorname")),
+                        AdminTelefon    = GetCell(cells, Col("AdminTelefon")),
+                        AdminEmail      = GetCell(cells, Col("AdminEmail")),
+                        VereinsID       = vereinsId
+                    });
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"Fehler beim Lesen der Datei: {ex.Message}";
+        }
+    }
+
+    private void WeiterClick()
+    {
+        WkCreateState.WettkampfListe = wettkampfListe;
+        WkCreateState.VereinListe = vereinListe;
+        WkCreateState.TeilnehmerListe = teilnehmerListe;
+        Navigation.NavigateTo("/wtkcreate");
+    }
+
+    private static string GetCell(List<string> cells, int index)
+        => index < cells.Count ? cells[index] : string.Empty;
+}
