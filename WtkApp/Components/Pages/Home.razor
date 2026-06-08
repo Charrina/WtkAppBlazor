@@ -4,9 +4,22 @@
 @using Microsoft.EntityFrameworkCore
 @using WtkApp.Models
 @inject WtkApp.Services.Data.AppDataDbContext Db
+@inject WtkApp.Services.VeranstaltungsService VeranstaltungsService
 @inject NavigationManager Navigation
 
 <PageTitle>Home</PageTitle>
+
+@if (VeranstaltungsService.CurrentVeranstaltung is not null)
+{
+	<div class="alert alert-info d-flex justify-content-between align-items-center" role="status">
+		<div>
+			Aktive Veranstaltung:
+			<strong>@VeranstaltungsService.CurrentVeranstaltung.Name</strong>
+			(@VeranstaltungsService.CurrentVeranstaltung.ShortDate)
+		</div>
+		<a class="btn btn-sm btn-primary" href="/uebersicht">Zur Übersicht</a>
+	</div>
+}
 
 <h1>Veranstaltungen</h1>
 
@@ -32,7 +45,7 @@ else
 				@onmouseenter="() => hoveredVeranstaltungId = veranstaltung.Id"
 				@onmouseleave="() => hoveredVeranstaltungId = null"
 				@onclick="() => OpenUebersicht(veranstaltung.Id)">
-				<div class="fw-semibold">@veranstaltung.Name - @veranstaltung.Datum:dd.MM.yyyy</div>
+				<div class="fw-semibold">@veranstaltung.Name - @veranstaltung.ShortDate</div>
 				<div class="text-body-secondary">@veranstaltung.Ort - @veranstaltung.Veranstaltungstyp</div>
 			</li>
 		}

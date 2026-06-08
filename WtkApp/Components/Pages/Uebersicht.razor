@@ -1,10 +1,10 @@
+@page "/uebersicht"
 @page "/uebersicht/{veranstaltungsId:int}"
 @layout MainLayout
-@using Microsoft.EntityFrameworkCore
 @using WtkApp.Models
-@inject WtkApp.Services.Data.AppDataDbContext Db
+@inject WtkApp.Services.VeranstaltungsService VeranstaltungsService
 
-<PageTitle>Übersicht - @veranstaltung.Name</PageTitle>
+<PageTitle>Übersicht - @(veranstaltung?.Name ?? "---")</PageTitle>
 
 <h1>Übersicht</h1>
 
@@ -27,21 +27,24 @@ else
 
 @code {
     [Parameter]
-    public int veranstaltungsId { get; set; }
-
+    public int? veranstaltungsId { get; set; }
     private Veranstaltung? veranstaltung;
     private bool isLoading = true;
     private string? loadError;
 
-    protected override async Task OnInitializedAsync()
+    protected override async Task OnParametersSetAsync()
     {
+        isLoading = true;
+        loadError = null;
+
         try
         {
-            await Db.Database.EnsureCreatedAsync();
+            if (veranstaltungsId.HasValue)
+            {
+                await VeranstaltungsService.LoadVeranstaltungAsync(veranstaltungsId.Value);
+            }
 
-            veranstaltung = await Db.Veranstaltungen
-                .AsNoTracking()
-                .FirstOrDefaultAsync(v => v.Id == veranstaltungsId);
+            veranstaltung = VeranstaltungsService.CurrentVeranstaltung;
         }
         catch (Exception ex)
         {

@@ -15,7 +15,12 @@ var fileService = new FileService();
 Directory.CreateDirectory(fileService.AppDataPath);
 var dbPath = fileService.AppDbPath;
 builder.Services.AddDbContext<WtkApp.Services.Data.AppDataDbContext>(options =>
+    options.UseSqlite($"Data Source={dbPath}"),
+    optionsLifetime: ServiceLifetime.Singleton);
+builder.Services.AddDbContextFactory<WtkApp.Services.Data.AppDataDbContext>(options =>
     options.UseSqlite($"Data Source={dbPath}"));
+
+builder.Services.AddSingleton<WtkApp.Services.VeranstaltungsService>();
 
 var app = builder.Build();
 
