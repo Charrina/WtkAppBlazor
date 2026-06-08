@@ -1,8 +1,77 @@
 ﻿@page "/"
+@rendermode InteractiveServer
 @layout StartLayout
+@using Microsoft.EntityFrameworkCore
+@using WtkApp.Models
+@inject WtkApp.Services.Data.AppDataDbContext Db
+@inject NavigationManager Navigation
 
 <PageTitle>Home</PageTitle>
 
-<h1>Hello, world!</h1>
+<h1>Veranstaltungen</h1>
 
-Welcome to your new app.
+@if (isLoading)
+{
+	<p>Lade Veranstaltungen...</p>
+}
+else if (!string.IsNullOrEmpty(loadError))
+{
+	<div class="alert alert-danger">@loadError</div>
+}
+else if (veranstaltungen.Count == 0)
+{
+	<p>Es sind noch keine Veranstaltungen gespeichert.</p>
+}
+else
+{
+	<ul class="list-group">
+		@foreach (var veranstaltung in veranstaltungen)
+		{
+			<li class="list-group-item @(hoveredVeranstaltungId == veranstaltung.Id ? "bg-light" : string.Empty)"
+				style="cursor: pointer;"
+				@onmouseenter="() => hoveredVeranstaltungId = veranstaltung.Id"
+				@onmouseleave="() => hoveredVeranstaltungId = null"
+				@onclick="() => OpenUebersicht(veranstaltung.Id)">
+				<div class="fw-semibold">@veranstaltung.Name - @veranstaltung.Datum:dd.MM.yyyy</div>
+				<div class="text-body-secondary">@veranstaltung.Ort - @veranstaltung.Veranstaltungstyp</div>
+			</li>
+		}
+	</ul>
+}
+
+@code {
+	private readonly List<Veranstaltung> veranstaltungen = [];
+	private bool isLoading = true;
+	private string? loadError;
+	private int? hoveredVeranstaltungId;
+
+	protected override async Task OnInitializedAsync()
+	{
+		try
+		{
+			await Db.Database.EnsureCreatedAsync();
+
+			var list = await Db.Veranstaltungen
+				.AsNoTracking()
+				.OrderBy(v => v.Datum)
+				.ThenBy(v => v.Name)
+				.ToListAsync();
+
+			veranstaltungen.Clear();
+			veranstaltungen.AddRange(list);
+		}
+		catch (Exception ex)
+		{
+			loadError = $"Fehler beim Laden der Veranstaltungen: {ex.Message}";
+		}
+		finally
+		{
+			isLoading = false;
+		}
+	}
+
+	private void OpenUebersicht(int veranstaltungsId)
+	{
+		Navigation.NavigateTo($"/uebersicht/{veranstaltungsId}");
+	}
+}

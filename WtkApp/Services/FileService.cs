@@ -1,0 +1,19 @@
+namespace WtkApp.Services;
+
+public class FileService
+{
+    /// <summary>
+    /// Gets the path to the application's data directory
+    /// </summary>
+    /// <remarks>
+    /// on windows, this will be something like C:\Users\Username\AppData\Roaming\WtkApp
+    /// on linux, this will be something like /home/username/.config/WtkApp
+    /// </remarks>
+    public string AppDataPath => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "WtkApp");
+
+    /// <summary>
+    /// Gets the path to the application's database file
+    /// </summary>
+    public string AppDbPath => Path.Combine(AppDataPath, "app.db");
+
+}

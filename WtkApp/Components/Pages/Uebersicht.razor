@@ -1,0 +1,55 @@
+@page "/uebersicht/{veranstaltungsId:int}"
+@layout MainLayout
+@using Microsoft.EntityFrameworkCore
+@using WtkApp.Models
+@inject WtkApp.Services.Data.AppDataDbContext Db
+
+<PageTitle>Übersicht - @veranstaltung.Name</PageTitle>
+
+<h1>Übersicht</h1>
+
+@if (isLoading)
+{
+    <p>Lade Veranstaltung...</p>
+}
+else if (!string.IsNullOrWhiteSpace(loadError))
+{
+    <div class="alert alert-danger">@loadError</div>
+}
+else if (veranstaltung is null)
+{
+    <div class="alert alert-warning">Die Veranstaltung wurde nicht gefunden.</div>
+}
+else
+{
+    <div class="text-body-secondary">@veranstaltung.Ort - @veranstaltung.Veranstaltungstyp - @veranstaltung.ShortDate</div>
+}
+
+@code {
+    [Parameter]
+    public int veranstaltungsId { get; set; }
+
+    private Veranstaltung? veranstaltung;
+    private bool isLoading = true;
+    private string? loadError;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            await Db.Database.EnsureCreatedAsync();
+
+            veranstaltung = await Db.Veranstaltungen
+                .AsNoTracking()
+                .FirstOrDefaultAsync(v => v.Id == veranstaltungsId);
+        }
+        catch (Exception ex)
+        {
+            loadError = $"Fehler beim Laden der Veranstaltungen: {ex.Message}";
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+}

@@ -1,4 +1,6 @@
+using Microsoft.EntityFrameworkCore;
 using WtkApp.Components;
+using WtkApp.Services;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -7,6 +9,13 @@ builder.Services.AddRazorComponents()
     .AddInteractiveServerComponents();
 
 builder.Services.AddScoped<WtkApp.Models.Dto.WtkCreateState>();
+builder.Services.AddSingleton<WtkApp.Services.FileService>();
+
+var fileService = new FileService();
+Directory.CreateDirectory(fileService.AppDataPath);
+var dbPath = fileService.AppDbPath;
+builder.Services.AddDbContext<WtkApp.Services.Data.AppDataDbContext>(options =>
+    options.UseSqlite($"Data Source={dbPath}"));
 
 var app = builder.Build();
 

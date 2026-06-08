@@ -5,6 +5,7 @@
 @using WtkApp.Models.Dto
 @inject WtkCreateState WkCreateState
 @inject NavigationManager Navigation
+@inject WtkApp.Services.Data.AppDataDbContext Db
 
 <PageTitle>Wettkampf Infos</PageTitle>
 
@@ -47,19 +48,39 @@
     </div>
 </EditForm>
 
-@if (gespeichert)
+@if (!string.IsNullOrWhiteSpace(fehlermeldung))
 {
-    <div class="alert alert-success mt-3">Wettkampf wurde gespeichert.</div>
+    <div class="alert alert-danger mt-3">@fehlermeldung</div>
 }
 
 @code {
     private Veranstaltung veranstaltung = new();
-    private bool gespeichert = false;
+    private string? fehlermeldung;
 
-    private void HandleValidSubmit()
+    private async Task HandleValidSubmit()
     {
-        gespeichert = true;
-        veranstaltung = new();
+        fehlermeldung = null;
+
+        try
+        {
+            var neueVeranstaltung = new Veranstaltung
+            {
+                Name = veranstaltung.Name.Trim(),
+                Ort = veranstaltung.Ort.Trim(),
+                Datum = veranstaltung.Datum,
+                Veranstaltungstyp = veranstaltung.Veranstaltungstyp.Trim()
+            };
+
+            await Db.Veranstaltungen.AddAsync(neueVeranstaltung);
+            await Db.SaveChangesAsync();
+
+            veranstaltung = new();
+            Navigation.NavigateTo($"/uebersicht/{neueVeranstaltung.Id}");
+        }
+        catch (Exception ex)
+        {
+            fehlermeldung = $"Fehler beim Speichern: {ex.Message}";
+        }
     }
 }
 
