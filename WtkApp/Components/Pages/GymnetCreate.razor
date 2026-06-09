@@ -12,8 +12,16 @@
 <h1>Erstelle einen neuen Wettkampf mit hilfe einer Gymnet Excel</h1>
 
 <div class="mb-3">
-    <InputFile OnChange="HandleFileSelected" accept=".xlsx,.xls" />
+    <InputFile OnChange="HandleFileSelected" accept=".xlsx,.xls" disabled="@isLoading" />
 </div>
+
+@if (isLoading)
+{
+    <div class="d-flex align-items-center gap-2 mb-3" role="status" aria-live="polite">
+        <div class="spinner-border spinner-border-sm text-primary" aria-hidden="true"></div>
+        <span>Datei wird geladen und analysiert...</span>
+    </div>
+}
 
 @if (!string.IsNullOrEmpty(errorMessage))
 {
@@ -149,9 +157,10 @@
 
 @code {
     private List<Teilnehmer> teilnehmerListe = new();
-    private List<Wettkampf> wettkampfListe = new();
+    private List<WettkampfImport> wettkampfListe = new();
     private List<Verein> vereinListe = new();
     private string errorMessage = string.Empty;
+    private bool isLoading;
 
     private bool showWettkampf = false;
     private bool showVerein = false;
@@ -159,23 +168,26 @@
 
     private async Task HandleFileSelected(InputFileChangeEventArgs e)
     {
+        isLoading = true;
+        await InvokeAsync(StateHasChanged);
+
         teilnehmerListe.Clear();
         wettkampfListe.Clear();
         vereinListe.Clear();
         errorMessage = string.Empty;
 
-        var file = e.File;
-        if (file is null) return;
-
-        if (!file.Name.EndsWith(".xlsx", StringComparison.OrdinalIgnoreCase) &&
-            !file.Name.EndsWith(".xls", StringComparison.OrdinalIgnoreCase))
-        {
-            errorMessage = "Bitte eine Excel-Datei (.xlsx oder .xls) auswählen.";
-            return;
-        }
-
         try
         {
+            var file = e.File;
+            if (file is null) return;
+
+            if (!file.Name.EndsWith(".xlsx", StringComparison.OrdinalIgnoreCase) &&
+                !file.Name.EndsWith(".xls", StringComparison.OrdinalIgnoreCase))
+            {
+                errorMessage = "Bitte eine Excel-Datei (.xlsx oder .xls) auswählen.";
+                return;
+            }
+
             using var stream = new MemoryStream();
             await file.OpenReadStream(maxAllowedSize: 10 * 1024 * 1024).CopyToAsync(stream);
             stream.Position = 0;
@@ -223,7 +235,7 @@
                 var wettkampfId = GetCell(cells, Col("WettkampfID"));
                 if (!string.IsNullOrWhiteSpace(wettkampfId) && seenWettkampfIds.Add(wettkampfId))
                 {
-                    wettkampfListe.Add(new Wettkampf
+                    wettkampfListe.Add(new WettkampfImport
                     {
                         Wettkampfnummer = GetCell(cells, Col("Wettkampfnummer")),
                         Wettkampfname   = GetCell(cells, Col("Wettkampfname")),
@@ -250,6 +262,10 @@
         catch (Exception ex)
         {
             errorMessage = $"Fehler beim Lesen der Datei: {ex.Message}";
+        }
+        finally
+        {
+            isLoading = false;
         }
     }
 
