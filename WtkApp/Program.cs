@@ -19,6 +19,7 @@ builder.Services.AddDbContext<WtkApp.Services.Data.AppDataDbContext>(options =>
     optionsLifetime: ServiceLifetime.Singleton);
 builder.Services.AddDbContextFactory<WtkApp.Services.Data.AppDataDbContext>(options =>
     options.UseSqlite($"Data Source={dbPath}"));
+builder.Services.AddScoped<WtkApp.Services.Data.AppDataRepo>();
 
 builder.Services.AddSingleton<WtkApp.Services.VeranstaltungsService>();
 

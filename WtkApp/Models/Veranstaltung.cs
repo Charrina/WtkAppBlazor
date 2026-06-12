@@ -7,6 +7,6 @@ public class Veranstaltung
     public string Ort { get; set; } = string.Empty;
     public DateTime Datum { get; set; } = DateTime.Today;
     public string Veranstaltungstyp { get; set; } = string.Empty;
-
+    public int VeranstaltungsDefinitionId { get; set; }
     public string ShortDate => Datum.ToString("dd.MM.yyyy");
 }

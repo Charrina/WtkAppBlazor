@@ -16,7 +16,7 @@ namespace WtkApp.Models
         /// Parses age input like "8", "12/13", "14-17" and sets age ranges with validation
         /// </summary>
         /// <param name="input">Age input string (e.g., "8", "12/13", "14-17")</param>
-        public void SetFromInput(string input)
+        public Alter(string input)
         {
             if (string.IsNullOrWhiteSpace(input))
             {

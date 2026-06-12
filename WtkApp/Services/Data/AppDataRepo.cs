@@ -1,0 +1,167 @@
+namespace WtkApp.Services.Data;
+
+using Microsoft.EntityFrameworkCore;
+using WtkApp.Models;
+using WtkApp.Models.Dto;
+
+public class AppDataRepo
+{
+    private readonly AppDataDbContext _context;
+
+    public AppDataRepo(AppDataDbContext context)
+    {
+        _context = context;
+    }
+
+    public async Task SaveChangesAsync()
+    {
+        await _context.SaveChangesAsync();
+    }
+
+    public async Task<int> AddVeranstaltungAsync(Veranstaltung veranstaltung, WtkCreateState wtkCreateState)
+    {
+        int veranstaltungsDefinitionId = CompareAndUpdateVeranstaltungsDefinition(veranstaltung, wtkCreateState);
+        veranstaltung.VeranstaltungsDefinitionId = veranstaltungsDefinitionId;
+
+        await _context.Veranstaltungen.AddAsync(veranstaltung);
+        await _context.SaveChangesAsync();
+
+        return veranstaltung.Id;
+    }
+
+    private int CompareAndUpdateVeranstaltungsDefinition(Veranstaltung veranstaltung, WtkCreateState wtkCreateState)
+    {
+        var existingDefinition = _context.VeranstaltungsDefinitionen
+            .FirstOrDefault(v => v.Id == veranstaltung.VeranstaltungsDefinitionId);
+
+        if (existingDefinition != null)
+        {
+            // Update existing definition with Wettkampf information
+            var importedWettkaempfe = MapWettkampfImport(wtkCreateState.WettkampfListe, veranstaltung.Veranstaltungstyp, false);
+            
+            // Update existing Wettkaempfe and add new ones
+            foreach (var importedWettkampf in importedWettkaempfe)
+            {
+                var existingWettkampf = existingDefinition.Wettkaempfe
+                    .FirstOrDefault(w => w.WettkampfID == importedWettkampf.WettkampfID);
+                
+                if (existingWettkampf != null)
+                {
+                    // Update existing Wettkampf properties
+                    existingWettkampf.Wettkampfnummer = importedWettkampf.Wettkampfnummer;
+                    existingWettkampf.Wettkampfname = importedWettkampf.Wettkampfname;
+                    existingWettkampf.Männlich = importedWettkampf.Männlich;
+                    existingWettkampf.Weiblich = importedWettkampf.Weiblich;
+                }
+                else
+                {
+                     // Fill Disziplinen for new Wettkampf
+                    importedWettkampf.Disziplinen = FillDisziplinen(veranstaltung.Veranstaltungstyp, importedWettkampf.Altersklasse,
+                                                                    importedWettkampf.Männlich, importedWettkampf.Weiblich);
+                    // Add new Wettkampf
+                    existingDefinition.Wettkaempfe.Add(importedWettkampf);
+                }
+            }
+            
+            _context.VeranstaltungsDefinitionen.Update(existingDefinition);
+            return existingDefinition.Id;
+        }
+        else
+        {
+            // Create new definition
+            var newDefinition = new VeranstaltungsDefinition
+            {
+                Wettkaempfe = MapWettkampfImport(wtkCreateState.WettkampfListe, veranstaltung.Veranstaltungstyp, true),
+                Name = veranstaltung.Veranstaltungstyp,
+                KnownNames = [veranstaltung.Veranstaltungstyp]
+            };
+            _context.VeranstaltungsDefinitionen.Add(newDefinition);
+            _context.SaveChanges();
+            return newDefinition.Id;
+        }
+    }
+
+    private List<Wettkampf> MapWettkampfImport(List<WettkampfImport> wettkampfListe, string veranstaltungstyp, bool fillDisziplinen)
+    {
+        var result = new List<Wettkampf>();
+        foreach (var wettkampfImport in wettkampfListe)
+        {
+            var infos = ParseWettkampfInfo(wettkampfImport.Wettkampfname, veranstaltungstyp);
+            var alter = new Alter(infos.alter);
+            var wettkampf = new Wettkampf
+            {
+                Wettkampfname = infos.name,
+                Disziplinen = fillDisziplinen ? FillDisziplinen(veranstaltungstyp, alter, infos.m, infos.w) : [],
+                Altersklasse = alter,
+                Männlich = infos.m,
+                Weiblich = infos.w,
+                Wettkampfnummer = wettkampfImport.Wettkampfnummer,
+                WettkampfID = wettkampfImport.WettkampfID
+            };
+            // Map other properties as needed
+            result.Add(wettkampf);
+        }
+        return result;
+    }
+
+    private (string name, string alter, bool m, bool w) ParseWettkampfInfo(string wettkampfname, string veranstaltungstyp)
+    {
+        string name = wettkampfname;
+        bool m = false;
+        bool w = false;
+        string alter = "";
+
+        // Remove veranstaltungstyp from wettkampfname
+        if (!string.IsNullOrEmpty(veranstaltungstyp))
+        {
+            name = name.Replace(veranstaltungstyp, "").Trim();
+        }
+
+        // Check for gender indicators
+        if (System.Text.RegularExpressions.Regex.IsMatch(name, @"\bm\b", System.Text.RegularExpressions.RegexOptions.IgnoreCase) || 
+            name.Contains("männlich", StringComparison.OrdinalIgnoreCase))
+        {
+            m = true;
+            name = System.Text.RegularExpressions.Regex.Replace(name, @"\bm\b", "", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+            name = name.Replace("männlich", "", StringComparison.OrdinalIgnoreCase);
+            name = name.Trim();
+        }
+
+        if (System.Text.RegularExpressions.Regex.IsMatch(name, @"\bw\b", System.Text.RegularExpressions.RegexOptions.IgnoreCase) || 
+            name.Contains("weiblich", StringComparison.OrdinalIgnoreCase))
+        {
+            w = true;
+            name = System.Text.RegularExpressions.Regex.Replace(name, @"\bw\b", "", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+            name = name.Replace("weiblich", "", StringComparison.OrdinalIgnoreCase);
+            name = name.Trim();
+        }
+        
+
+        // Extract age from patterns like 8, 12/13, 14-17
+        var agePattern = @"\b(\d+(?:/\d+)?(?:-\d+)?)\b";
+        var match = System.Text.RegularExpressions.Regex.Match(name, agePattern);
+        if (match.Success)
+        {
+            alter = match.Groups[1].Value;
+            name = name.Replace(match.Value, "").Trim();
+        }
+
+        return (name, alter, m, w);
+    }
+
+    private List<int> FillDisziplinen(string veranstaltungstyp, Alter? altersklasse, bool männlich, bool weiblich)
+    {
+        DisziplinenBuilder builder = new DisziplinenBuilder();
+        builder.SetVeranstaltungstyp(veranstaltungstyp);
+        builder.SetAltersklasse(altersklasse);
+        builder.SetGeschlecht(männlich, weiblich);
+        return builder.Build();
+    }
+
+    public async Task<List<VeranstaltungsDefinition>> GetVeranstaltungsDefinitionenAsync()
+    {
+        return await _context.VeranstaltungsDefinitionen
+            .AsNoTracking()
+            .ToListAsync();
+    }
+}

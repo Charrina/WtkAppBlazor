@@ -4,10 +4,9 @@
 @using WtkApp.Models
 @using WtkApp.Models.Dto
 @using System.Text.RegularExpressions
-@using Microsoft.EntityFrameworkCore
 @inject WtkCreateState WkCreateState
 @inject NavigationManager Navigation
-@inject WtkApp.Services.Data.AppDataDbContext Db
+@inject WtkApp.Services.Data.AppDataRepo Repo
 
 <PageTitle>Wettkampf Infos</PageTitle>
 
@@ -45,7 +44,7 @@
         <datalist id="veranstaltungstypen">
             @foreach (var typ in veranstaltungstypOptionen)
             {
-                <option value="@typ">@typ</option>
+                <option value="@typ"></option>
             }
         </datalist>
     </div>
@@ -63,7 +62,8 @@
 @code {
     private Veranstaltung veranstaltung = new();
     private string? fehlermeldung;
-    private readonly HashSet<string> veranstaltungstypOptionen =[];
+    private readonly HashSet<string> veranstaltungstypOptionen = [];
+    private readonly Dictionary<string, int> veranstaltungstypIdByName = new(StringComparer.OrdinalIgnoreCase);
     private readonly List<(string MatchText, string CanonicalName)> KnownWettkampfarten = new();
 
     private bool HasImportedGymnetData =>
@@ -73,11 +73,12 @@
 
     protected override async Task OnInitializedAsync()
     {
-        var bekannteVeranstaltungsDefinitionen = await Db.VeranstaltungsDefinitionen.ToListAsync();
+        var bekannteVeranstaltungsDefinitionen = await Repo.GetVeranstaltungsDefinitionenAsync();
 
         foreach (var def in bekannteVeranstaltungsDefinitionen)
         {
             veranstaltungstypOptionen.Add(def.Name);
+            veranstaltungstypIdByName[def.Name] = def.Id;
             foreach (var knownName in def.KnownNames)
             {
                 KnownWettkampfarten.Add((knownName, def.Name));
@@ -90,11 +91,22 @@
             veranstaltung.Name = bereinigterName;
 
             if (!string.IsNullOrWhiteSpace(wettkampfart))
-            {
                 veranstaltung.Veranstaltungstyp = wettkampfart;
-                veranstaltungstypOptionen.Add(wettkampfart);
-            }
+
+            veranstaltung.VeranstaltungsDefinitionId = ResolveVeranstaltungsDefinitionId(veranstaltung.Veranstaltungstyp);
         }
+    }
+
+    private int ResolveVeranstaltungsDefinitionId(string? veranstaltungstyp)
+    {
+        if (string.IsNullOrWhiteSpace(veranstaltungstyp))
+        {
+            return -1;
+        }
+
+        return veranstaltungstypIdByName.TryGetValue(veranstaltungstyp.Trim(), out var id)
+            ? id
+            : -1;
     }
 
     private (string Veranstaltungsname, string? Wettkampfart) ParseVeranstaltungData(string? wettkampfname)
@@ -140,14 +152,14 @@
                 Name = veranstaltung.Name.Trim(),
                 Ort = veranstaltung.Ort.Trim(),
                 Datum = veranstaltung.Datum,
-                Veranstaltungstyp = veranstaltung.Veranstaltungstyp.Trim()
+                Veranstaltungstyp = veranstaltung.Veranstaltungstyp.Trim(),
+                VeranstaltungsDefinitionId = ResolveVeranstaltungsDefinitionId(veranstaltung.Veranstaltungstyp)
             };
 
-            await Db.Veranstaltungen.AddAsync(neueVeranstaltung);
-            await Db.SaveChangesAsync();
+            var veranstaltungsId = await Repo.AddVeranstaltungAsync(neueVeranstaltung, WkCreateState);
 
             veranstaltung = new();
-            Navigation.NavigateTo($"/uebersicht/{neueVeranstaltung.Id}");
+            Navigation.NavigateTo($"/uebersicht/{veranstaltungsId}");
         }
         catch (Exception ex)
         {
