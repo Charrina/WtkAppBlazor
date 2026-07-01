@@ -3,10 +3,12 @@
 @layout StartLayout
 @using WtkApp.Models
 @using WtkApp.Models.Dto
+@using WtkApp.Services
 @using System.Text.RegularExpressions
 @inject WtkCreateState WkCreateState
 @inject NavigationManager Navigation
 @inject WtkApp.Services.Data.AppDataRepo Repo
+@inject VeranstaltungsDbService VeranstaltungsDbService
 
 <PageTitle>Wettkampf Infos</PageTitle>
 
@@ -156,9 +158,17 @@
                 VeranstaltungsDefinitionId = ResolveVeranstaltungsDefinitionId(veranstaltung.Veranstaltungstyp)
             };
 
+            // Speichere die neue Veranstaltung in der Veranstaltungs-DB
+            var dbPath = await VeranstaltungsDbService.CreateVeranstaltungsDb(neueVeranstaltung, WkCreateState.TeilnehmerListe);
+            
+            // Speichere den DB-Pfad im State
+            neueVeranstaltung.VeranstaltungsDbPath = dbPath;
+
             var veranstaltungsId = await Repo.AddVeranstaltungAsync(neueVeranstaltung, WkCreateState);
 
             veranstaltung = new();
+            
+
             Navigation.NavigateTo($"/uebersicht/{veranstaltungsId}");
         }
         catch (Exception ex)

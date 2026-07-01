@@ -1,0 +1,90 @@
+using Microsoft.EntityFrameworkCore;
+using WtkApp.Models;
+using WtkApp.Models.Dto;
+
+namespace WtkApp.Services.Data;
+
+/// <summary>
+/// DbContext für eine einzelne Veranstaltung.
+/// Speichert Veranstaltungsmetadaten als Key-Value-Paare und Teilnehmer.
+/// </summary>
+public class VeranstaltungsDbContext : DbContext
+{
+    public DbSet<VeranstaltungsMetadatum> Metadaten { get; set; }
+    public DbSet<Teilnehmer> Teilnehmer { get; set; }
+
+    private readonly string _dbPath;
+
+    public VeranstaltungsDbContext(string dbPath)
+    {
+        _dbPath = dbPath;
+    }
+
+    protected override void OnConfiguring(DbContextOptionsBuilder optionsBuilder)
+    {
+        if (!optionsBuilder.IsConfigured)
+        {
+            optionsBuilder.UseSqlite($"Data Source={_dbPath}");
+        }
+    }
+
+    protected override void OnModelCreating(ModelBuilder modelBuilder)
+    {
+        base.OnModelCreating(modelBuilder);
+
+        // Metadaten-Tabelle: Speichert Veranstaltungsdaten als Key-Value-Paare
+        modelBuilder.Entity<VeranstaltungsMetadatum>()
+            .HasKey(m => m.Id);
+
+        modelBuilder.Entity<VeranstaltungsMetadatum>()
+            .HasIndex(m => m.Name)
+            .IsUnique();
+
+        modelBuilder.Entity<VeranstaltungsMetadatum>()
+            .Property(m => m.Name)
+            .IsRequired()
+            .HasMaxLength(256);
+
+        modelBuilder.Entity<VeranstaltungsMetadatum>()
+            .Property(m => m.Wert)
+            .HasMaxLength(2000);
+
+        // Teilnehmer-Tabelle
+        modelBuilder.Entity<Teilnehmer>()
+            .HasKey(t => t.PersonID);
+
+        modelBuilder.Entity<Teilnehmer>()
+            .Property(t => t.Wettkampfnummer)
+            .IsRequired()
+            .HasMaxLength(50);
+
+        modelBuilder.Entity<Teilnehmer>()
+            .Property(t => t.PersonID)
+            .IsRequired()
+            .HasMaxLength(50);
+
+        modelBuilder.Entity<Teilnehmer>()
+            .Property(t => t.Name)
+            .IsRequired()
+            .HasMaxLength(100);
+
+        modelBuilder.Entity<Teilnehmer>()
+            .Property(t => t.Vorname)
+            .IsRequired()
+            .HasMaxLength(100);
+
+        modelBuilder.Entity<Teilnehmer>()
+            .Property(t => t.Geburt)
+            .HasMaxLength(50);
+
+        modelBuilder.Entity<Teilnehmer>()
+            .Property(t => t.Vereinsnummer)
+            .HasMaxLength(50);
+    }
+
+    public void Initialize()
+    {
+        // Erstellt die Datenbank und Tabellen falls nicht vorhanden
+        Database.EnsureCreated();
+    }
+}

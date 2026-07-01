@@ -16,4 +16,17 @@ public class FileService
     /// </summary>
     public string AppDbPath => Path.Combine(AppDataPath, "app.db");
 
+    /// <summary>
+    /// Gets the path to the directory where the standard Veranstaltungs sqlite databases are stored
+    /// </summary>
+    public string StdVeranstalungsPath => Path.Combine(AppDataPath, "Veranstaltungen");
+
+    public string SafeName(string name)
+    {
+        foreach (var c in Path.GetInvalidFileNameChars())
+        {
+            name = name.Replace(c, '_');
+        }
+        return name;
+    }
 }

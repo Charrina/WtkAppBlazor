@@ -9,4 +9,5 @@ public class Veranstaltung
     public string Veranstaltungstyp { get; set; } = string.Empty;
     public int VeranstaltungsDefinitionId { get; set; }
     public string ShortDate => Datum.ToString("dd.MM.yyyy");
+    public string VeranstaltungsDbPath { get; set; } = string.Empty;
 }

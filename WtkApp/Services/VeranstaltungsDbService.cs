@@ -1,0 +1,224 @@
+using WtkApp.Models;
+using WtkApp.Models.Dto;
+using WtkApp.Services.Data;
+
+namespace WtkApp.Services;
+
+/// <summary>
+/// Singleton-Service zum Verwalten von Veranstaltungs-Datenbanken.
+/// Speichert den DbContext beim Öffnen einer Veranstaltung und nutzt ihn wiederverwendet,
+/// bis eine andere Veranstaltung geöffnet wird.
+/// </summary>
+public class VeranstaltungsDbService : IDisposable
+{
+    private readonly FileService _fileService;
+    private VeranstaltungsDbContext? _currentContext;
+    private string? _currentDbPath;
+    private bool _disposed;
+
+    public VeranstaltungsDbService(FileService fileService)
+    {
+        _fileService = fileService;
+    }
+
+    /// <summary>
+    /// Gibt den Pfad der aktuell geöffneten Veranstaltungs-Datenbank zurück
+    /// </summary>
+    public string? CurrentDbPath => _currentDbPath;
+
+    /// <summary>
+    /// Gibt an, ob eine Veranstaltung geöffnet ist
+    /// </summary>
+    public bool IsVeranstaltungOpen => _currentContext != null;
+
+    /// <summary>
+    /// Erstellt eine neue Veranstaltungs-Datenbank-Datei und speichert Veranstaltungsdaten
+    /// </summary>
+    /// <param name="veranstaltung">Die Veranstaltung (Properties werden als Metadaten gespeichert)</param>
+    /// <param name="teilnehmer">Liste der Teilnehmer (kann leer sein)</param>
+    /// <returns>Pfad zur neuen Datenbank-Datei</returns>
+    public async Task<string> CreateVeranstaltungsDb(Veranstaltung veranstaltung, List<Teilnehmer> teilnehmer = null!)
+    {
+        teilnehmer ??= new List<Teilnehmer>();
+
+        var safeName = _fileService.SafeName(veranstaltung.Name);
+        var veranstaltungsPath = _fileService.StdVeranstalungsPath;
+        
+        Directory.CreateDirectory(veranstaltungsPath);
+
+        var dbPath = Path.Combine(veranstaltungsPath, $"{safeName}.db");
+        
+        // Wenn Datei bereits existiert, generiere eindeutigen Namen
+        if (File.Exists(dbPath))
+        {
+            var counter = 1;
+            dbPath = Path.Combine(veranstaltungsPath, $"{safeName}_{counter}.db");
+            
+            while (File.Exists(dbPath))
+            {
+                counter++;
+                dbPath = Path.Combine(veranstaltungsPath, $"{safeName}_{counter}.db");
+            }
+        }
+
+        // Erstelle und initialisiere die Datenbank
+        using (var context = new VeranstaltungsDbContext(dbPath))
+        {
+            context.Initialize();
+        }
+
+        // Öffne die Veranstaltung
+        OpenVeranstaltung(dbPath);
+
+        // Konvertiere Veranstaltungs-Properties zu Metadaten
+        var metadaten = ConvertVeranstaltungToMetadaten(veranstaltung);
+
+        // Speichere Metadaten und Teilnehmer
+        await SaveVeranstaltungData(metadaten, teilnehmer);
+
+        return dbPath;
+    }
+
+    /// <summary>
+    /// Konvertiert die Properties einer Veranstaltung zu Metadaten-Paaren
+    /// </summary>
+    private Dictionary<string, string> ConvertVeranstaltungToMetadaten(Veranstaltung veranstaltung)
+    {
+        return new Dictionary<string, string>
+        {
+            { nameof(Veranstaltung.Id), veranstaltung.Id.ToString() },
+            { nameof(Veranstaltung.Name), veranstaltung.Name },
+            { nameof(Veranstaltung.Ort), veranstaltung.Ort },
+            { nameof(Veranstaltung.Datum), veranstaltung.Datum.ToString("O") }, // ISO 8601 Format
+            { nameof(Veranstaltung.Veranstaltungstyp), veranstaltung.Veranstaltungstyp },
+            { nameof(Veranstaltung.VeranstaltungsDefinitionId), veranstaltung.VeranstaltungsDefinitionId.ToString() }
+        };
+    }
+
+    /// <summary>
+    /// Öffnet eine Veranstaltungs-Datenbank und speichert den DbContext für wiederholte Nutzung
+    /// </summary>
+    /// <param name="dbPath">Pfad zur Veranstaltungs-Datenbank</param>
+    public void OpenVeranstaltung(string dbPath)
+    {
+        if (!File.Exists(dbPath))
+        {
+            throw new FileNotFoundException($"Veranstaltungs-Datenbankdatei nicht gefunden: {dbPath}");
+        }
+
+        // Schließe vorherigen Context, falls eine Veranstaltung offen ist
+        CloseVeranstaltung();
+
+        _currentDbPath = dbPath;
+        _currentContext = new VeranstaltungsDbContext(dbPath);
+    }
+
+    /// <summary>
+    /// Schließt die aktuell geöffnete Veranstaltung und gibt den DbContext frei
+    /// </summary>
+    public void CloseVeranstaltung()
+    {
+        _currentContext?.Dispose();
+        _currentContext = null;
+        _currentDbPath = null;
+    }
+
+    /// <summary>
+    /// Speichert Veranstaltungsdaten als Metadaten-Paare
+    /// </summary>
+    public async Task SaveVeranstaltungMetadaten(Dictionary<string, string> metadaten)
+    {
+        EnsureVeranstaltungOpen();
+
+        foreach (var kvp in metadaten)
+        {
+            var existing = _currentContext!.Metadaten
+                .FirstOrDefault(m => m.Name == kvp.Key);
+
+            if (existing != null)
+            {
+                existing.Wert = kvp.Value;
+            }
+            else
+            {
+                _currentContext!.Metadaten.Add(new VeranstaltungsMetadatum
+                {
+                    Name = kvp.Key,
+                    Wert = kvp.Value
+                });
+            }
+        }
+
+        await _currentContext!.SaveChangesAsync();
+    }
+
+    /// <summary>
+    /// Lädt Veranstaltungsdaten aus den Metadaten
+    /// </summary>
+    public Dictionary<string, string> LoadVeranstaltungMetadaten()
+    {
+        EnsureVeranstaltungOpen();
+
+        return _currentContext!.Metadaten
+            .ToDictionary(m => m.Name, m => m.Wert);
+    }
+
+    /// <summary>
+    /// Speichert Teilnehmer für eine Veranstaltung
+    /// </summary>
+    public async Task SaveTeilnehmer(List<Teilnehmer> teilnehmer)
+    {
+        EnsureVeranstaltungOpen();
+
+        // Lösche existierende Teilnehmer und füge neue hinzu
+        _currentContext!.Teilnehmer.RemoveRange(_currentContext!.Teilnehmer);
+        _currentContext!.Teilnehmer.AddRange(teilnehmer);
+        
+        await _currentContext!.SaveChangesAsync();
+    }
+
+    /// <summary>
+    /// Lädt Teilnehmer aus der Veranstaltungs-Datenbank
+    /// </summary>
+    public List<Teilnehmer> LoadTeilnehmer()
+    {
+        EnsureVeranstaltungOpen();
+
+        return _currentContext!.Teilnehmer.ToList();
+    }
+
+    /// <summary>
+    /// Speichert Veranstaltungsdaten (Metadaten + Teilnehmer)
+    /// </summary>
+    public async Task SaveVeranstaltungData(
+        Dictionary<string, string> metadaten,
+        List<Teilnehmer> teilnehmer)
+    {
+        await SaveVeranstaltungMetadaten(metadaten);
+        await SaveTeilnehmer(teilnehmer);
+    }
+
+    /// <summary>
+    /// Überprüft, ob eine Veranstaltung geöffnet ist, wirft eine Exception, wenn nicht
+    /// </summary>
+    private void EnsureVeranstaltungOpen()
+    {
+        if (!IsVeranstaltungOpen)
+        {
+            throw new InvalidOperationException("Keine Veranstaltung geöffnet. Rufen Sie zuerst OpenVeranstaltung() auf.");
+        }
+    }
+
+    /// <summary>
+    /// Gibt Ressourcen frei
+    /// </summary>
+    public void Dispose()
+    {
+        if (!_disposed)
+        {
+            CloseVeranstaltung();
+            _disposed = true;
+        }
+        GC.SuppressFinalize(this);
+    }
+}

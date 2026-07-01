@@ -1,0 +1,92 @@
+@page "/vereine"
+@page "/vereine/{veranstaltungsId:int}"
+@layout MainLayout
+@using WtkApp.Models
+@inject WtkApp.Services.VeranstaltungsService VeranstaltungsService
+@inject WtkApp.Services.Data.AppDataRepo Repo
+
+<PageTitle>Vereine - @(veranstaltung?.Name ?? "---")</PageTitle>
+
+<h1>Vereine</h1>
+
+@if (isLoading)
+{
+    <p>Lade Daten...</p>
+}
+else if (!string.IsNullOrWhiteSpace(loadError))
+{
+    <div class="alert alert-danger">@loadError</div>
+}
+else if (veranstaltung is null)
+{
+    <div class="alert alert-warning">Die Veranstaltung wurde nicht gefunden.</div>
+}
+else
+{
+    <div class="text-body-secondary mb-3">@veranstaltung.Ort - @veranstaltung.Veranstaltungstyp - @veranstaltung.ShortDate</div>
+
+    @if (vereine.Count == 0)
+    {
+        <div class="alert alert-info">Keine Vereine für diese Veranstaltung vorhanden.</div>
+    }
+    else
+    {
+        <p class="text-muted">@vereine.Count Verein(e) vertreten</p>
+        <div style="overflow-x:auto;">
+            <table class="table table-bordered table-sm table-hover">
+                <thead class="table-dark">
+                    <tr>
+                        <th>Vereinskurzname</th>
+                        <th>Vereinsnummer</th>
+                        <th>Ansprechpartner</th>
+                        <th>Telefon</th>
+                        <th>E-Mail</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var v in vereine)
+                    {
+                        <tr>
+                            <td>@v.Vereinskurzname</td>
+                            <td>@v.Vereinsnummer</td>
+                            <td>@v.AdminVorname @v.AdminName</td>
+                            <td>@v.AdminTelefon</td>
+                            <td>@v.AdminEmail</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+}
+
+@code {
+    private Veranstaltung? veranstaltung;
+    private List<Verein> vereine = [];
+    private bool isLoading = true;
+    private string? loadError;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        isLoading = true;
+        loadError = null;
+
+        try
+        {
+            veranstaltung = VeranstaltungsService.CurrentVeranstaltung;
+
+            if (veranstaltung is not null)
+            {
+                vereine = null;
+            }
+        }
+        catch (Exception ex)
+        {
+            loadError = $"Fehler beim Laden der Daten: {ex.Message}";
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+}
