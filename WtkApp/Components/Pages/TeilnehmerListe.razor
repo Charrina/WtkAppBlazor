@@ -1,0 +1,228 @@
+@page "/teilnehmer"
+@rendermode InteractiveServer
+@layout MainLayout
+@using WtkApp.Models
+@inject WtkApp.Services.Data.AppDataRepo AppDataRepo
+@inject WtkApp.Services.VeranstaltungsService VeranstaltungsService
+@inject WtkApp.Services.VeranstaltungsDbService VeranstaltungsDbService
+
+<PageTitle>Teilnehmer - @(veranstaltung?.Name ?? "---")</PageTitle>
+
+<h1>Teilnehmer</h1>
+
+@if (isLoading)
+{
+    <p>Lade Teilnehmer...</p>
+}
+else if (!string.IsNullOrWhiteSpace(loadError))
+{
+    <div class="alert alert-danger">@loadError</div>
+}
+else if (veranstaltung is null)
+{
+    <div class="alert alert-warning">Die Veranstaltung wurde nicht gefunden.</div>
+}
+else if (teilnehmer.Count == 0)
+{
+    <div class="alert alert-info">Für diese Veranstaltung sind keine Teilnehmer gespeichert.</div>
+}
+else
+{
+    <div class="mb-3">
+        <input type="search" class="form-control" placeholder="Suche (text, #startnummer, ak, fehlt)" @bind="searchTerm"
+               @bind:event="oninput" />
+    </div>
+
+    <div class="table-responsive teilnehmer-table-scroll">
+        <table class="table table-striped table-hover align-middle">
+            <thead>
+                <tr>
+                    <th>#</th>
+                    <th>Name</th>
+                    <th>Vorname</th>
+                    <th>Jahrgang</th>
+                    <th>Geschlecht</th>
+                    <th>Wettkampfnummer</th>
+                    <th>Vereinsname</th>
+                    <th>Ist AK</th>
+                    <th>Fehlt</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var eintrag in FilteredTeilnehmer)
+                {
+                    <tr>
+                        <td>@eintrag.Startnummer</td>
+                        <td>@eintrag.Name</td>
+                        <td>@eintrag.Vorname</td>
+                        <td>@eintrag.GetJahrgang()</td>
+                        <td>@eintrag.Geschlecht</td>
+                        <td>@eintrag.Wettkampfnummer</td>
+                        <td>@GetVereinsname(eintrag.Vereinsnummer)</td>
+                        <td>
+                            <input type="checkbox" class="form-check-input" checked="@eintrag.IstAK"
+                                   @onchange="async e => await OnIstAkChanged(eintrag, e)" />
+                        </td>
+                        <td>
+                            <input type="checkbox" class="form-check-input" checked="@eintrag.Fehlt"
+                                   @onchange="async e => await OnFehltChanged(eintrag, e)" />
+                        </td>
+                    </tr>
+                }
+                @if (!FilteredTeilnehmer.Any())
+                {
+                    <tr>
+                        <td colspan="9" class="text-center text-body-secondary">Keine Treffer</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+}
+
+<style>
+    .teilnehmer-table-scroll {
+        max-height: 70vh;
+        overflow-y: auto;
+    }
+
+    .teilnehmer-table-scroll thead th {
+        position: sticky;
+        top: 0;
+        z-index: 2;
+        background-color: var(--bs-body-bg);
+    }
+</style>
+
+@code {
+    private Veranstaltung? veranstaltung;
+    private List<WtkApp.Models.Teilnehmer> teilnehmer = [];
+    private Dictionary<string, string> vereinsnamenByNummer = new(StringComparer.OrdinalIgnoreCase);
+    private bool isLoading = true;
+    private string? loadError;
+    private string searchTerm = string.Empty;
+
+    private IEnumerable<WtkApp.Models.Teilnehmer> FilteredTeilnehmer
+    {
+        get
+        {
+            if (string.IsNullOrWhiteSpace(searchTerm))
+            {
+                return teilnehmer;
+            }
+
+            var query = searchTerm.Trim();
+            return teilnehmer.Where(t => MatchesSearch(t, query));
+        }
+    }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        isLoading = true;
+        loadError = null;
+        teilnehmer = [];
+
+        try
+        {
+            veranstaltung = VeranstaltungsService.CurrentVeranstaltung;
+
+            if (veranstaltung is null)
+            {
+                loadError = "Es ist keine Veranstaltung geladen. Bitte zuerst eine Veranstaltung in der Übersicht öffnen.";
+                return;
+            }
+
+            if (!VeranstaltungsDbService.IsVeranstaltungOpen)
+            {
+                loadError = "Für diese Veranstaltung ist keine Teilnehmer-Datenbank geöffnet.";
+                return;
+            }
+
+            teilnehmer = VeranstaltungsDbService.LoadTeilnehmer();
+
+            var vereinsnummern = teilnehmer
+                .Select(t => t.Vereinsnummer)
+                .Where(v => !string.IsNullOrWhiteSpace(v))
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToList();
+
+            if (vereinsnummern.Count > 0)
+            {
+                vereinsnamenByNummer = (await AppDataRepo.GetVereine(vereinsnummern))
+                    .Where(v => !string.IsNullOrWhiteSpace(v.Vereinsnummer))
+                    .ToDictionary(v => v.Vereinsnummer, v => v.Vereinskurzname, StringComparer.OrdinalIgnoreCase);
+            }
+        }
+        catch (Exception ex)
+        {
+            loadError = $"Fehler beim Laden der Teilnehmer: {ex.Message}";
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private string GetVereinsname(string vereinsnummer)
+    {
+        if (string.IsNullOrWhiteSpace(vereinsnummer))
+        {
+            return string.Empty;
+        }
+
+        return vereinsnamenByNummer.TryGetValue(vereinsnummer, out var vereinsname)
+            ? vereinsname
+            : vereinsnummer;
+    }
+
+    private async Task OnIstAkChanged(WtkApp.Models.Teilnehmer eintrag, ChangeEventArgs e)
+    {
+        var istAk = e.Value is bool b && b;
+        eintrag.IstAK = istAk;
+        await SaveTeilnehmerFlags(eintrag);
+    }
+
+    private async Task OnFehltChanged(WtkApp.Models.Teilnehmer eintrag, ChangeEventArgs e)
+    {
+        var fehlt = e.Value is bool b && b;
+        eintrag.Fehlt = fehlt;
+        await SaveTeilnehmerFlags(eintrag);
+    }
+
+    private async Task SaveTeilnehmerFlags(WtkApp.Models.Teilnehmer eintrag)
+    {
+        try
+        {
+            await VeranstaltungsDbService.UpdateTeilnehmerFlags(eintrag.PersonID, eintrag.IstAK, eintrag.Fehlt);
+            loadError = null;
+        }
+        catch (Exception ex)
+        {
+            loadError = $"Fehler beim Speichern der Teilnehmerflags: {ex.Message}";
+        }
+    }
+
+    private static bool MatchesSearch(WtkApp.Models.Teilnehmer eintrag, string query)
+    {
+        if (query.StartsWith('#'))
+            return Contains(eintrag.Startnummer.ToString(), query.Substring(1));
+            
+        if (query.Equals("ak", StringComparison.OrdinalIgnoreCase))
+            return eintrag.IstAK;
+
+        if (query.Equals("fehlt", StringComparison.OrdinalIgnoreCase))
+            return eintrag.Fehlt;
+
+        return Contains(eintrag.Wettkampfnummer, query)
+            || Contains(eintrag.Name, query)
+            || Contains(eintrag.Vorname, query)
+            || Contains(eintrag.GetJahrgang(), query);
+    }
+
+    private static bool Contains(string? text, string query)
+    {
+        return !string.IsNullOrWhiteSpace(text)
+            && text.Contains(query, StringComparison.OrdinalIgnoreCase);
+    }
+
+}

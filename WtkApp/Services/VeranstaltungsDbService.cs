@@ -1,6 +1,7 @@
 using WtkApp.Models;
 using WtkApp.Models.Dto;
 using WtkApp.Services.Data;
+using Microsoft.EntityFrameworkCore;
 
 namespace WtkApp.Services;
 
@@ -170,6 +171,13 @@ public class VeranstaltungsDbService : IDisposable
     {
         EnsureVeranstaltungOpen();
 
+        var startnummer = 1;
+        foreach (var eintrag in teilnehmer)
+        {
+            eintrag.Startnummer = startnummer;
+            startnummer++;
+        }
+
         // Lösche existierende Teilnehmer und füge neue hinzu
         _currentContext!.Teilnehmer.RemoveRange(_currentContext!.Teilnehmer);
         _currentContext!.Teilnehmer.AddRange(teilnehmer);
@@ -184,7 +192,27 @@ public class VeranstaltungsDbService : IDisposable
     {
         EnsureVeranstaltungOpen();
 
-        return _currentContext!.Teilnehmer.ToList();
+        return _currentContext!.Teilnehmer
+            .OrderBy(t => t.Startnummer)
+            .ToList();
+    }
+
+    public async Task UpdateTeilnehmerFlags(string personId, bool istAk, bool fehlt)
+    {
+        EnsureVeranstaltungOpen();
+
+        var teilnehmer = await _currentContext!.Teilnehmer
+            .FirstOrDefaultAsync(t => t.PersonID == personId);
+
+        if (teilnehmer is null)
+        {
+            throw new InvalidOperationException($"Teilnehmer mit PersonID '{personId}' nicht gefunden.");
+        }
+
+        teilnehmer.IstAK = istAk;
+        teilnehmer.Fehlt = fehlt;
+
+        await _currentContext!.SaveChangesAsync();
     }
 
     /// <summary>

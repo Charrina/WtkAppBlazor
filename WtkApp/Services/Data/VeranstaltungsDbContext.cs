@@ -54,6 +54,11 @@ public class VeranstaltungsDbContext : DbContext
             .HasKey(t => t.PersonID);
 
         modelBuilder.Entity<Teilnehmer>()
+            .Property(t => t.Startnummer)
+            .IsRequired()
+            .HasDefaultValue(0);
+
+        modelBuilder.Entity<Teilnehmer>()
             .Property(t => t.Wettkampfnummer)
             .IsRequired()
             .HasMaxLength(50);
@@ -78,8 +83,20 @@ public class VeranstaltungsDbContext : DbContext
             .HasMaxLength(50);
 
         modelBuilder.Entity<Teilnehmer>()
+            .Property(t => t.Geschlecht)
+            .HasMaxLength(20);
+
+        modelBuilder.Entity<Teilnehmer>()
             .Property(t => t.Vereinsnummer)
             .HasMaxLength(50);
+
+        modelBuilder.Entity<Teilnehmer>()
+            .Property(t => t.IstAK)
+            .HasDefaultValue(false);
+
+        modelBuilder.Entity<Teilnehmer>()
+            .Property(t => t.Fehlt)
+            .HasDefaultValue(false);
     }
 
     public void Initialize()

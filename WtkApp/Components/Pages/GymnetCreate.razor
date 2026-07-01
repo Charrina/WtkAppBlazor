@@ -121,11 +121,12 @@
             <table class="table table-bordered table-sm">
                 <thead class="table-dark">
                     <tr>
+                        <th>#</th>
                         <th>Wettkampfnummer</th>
-                        <th>PersonID</th>
                         <th>Name</th>
                         <th>Vorname</th>
-                        <th>Geburt</th>
+                        <th>Jahrgang</th>
+                        <th>Geschlecht</th>
                         <th>Vereinsnummer</th>
                     </tr>
                 </thead>
@@ -133,11 +134,12 @@
                     @foreach (var t in teilnehmerListe)
                     {
                         <tr>
+                            <td>@t.Startnummer</td>
                             <td>@t.Wettkampfnummer</td>
-                            <td>@t.PersonID</td>
                             <td>@t.Name</td>
                             <td>@t.Vorname</td>
-                            <td>@t.Geburt</td>
+                            <td>@t.GetJahrgang()</td>
+                            <td>@t.Geschlecht</td>
                             <td>@t.Vereinsnummer</td>
                         </tr>
                     }
@@ -210,7 +212,7 @@
             int Col(string name) => headers.IndexOf(name);
 
             var seenWettkampfIds = new HashSet<string>();
-            var seenVereinsIds   = new HashSet<string>();
+            var seenVereinsIds = new HashSet<string>();
 
             foreach (var row in rows.Skip(1))
             {
@@ -224,12 +226,15 @@
 
                 teilnehmerListe.Add(new Teilnehmer
                 {
+                    Startnummer = teilnehmerListe.Count + 1,
                     Wettkampfnummer = GetCell(cells, Col("Wettkampfnummer")),
-                    PersonID        = GetCell(cells, Col("PersonID")),
-                    Name            = GetCell(cells, Col("Name")),
-                    Vorname         = GetCell(cells, Col("Vorname")),
-                    Geburt          = GetCell(cells, Col("Geburt")),
-                    Vereinsnummer   = GetCell(cells, Col("Vereinsnummer"))
+                    PersonID = GetCell(cells, Col("PersonID")),
+                    Name = GetCell(cells, Col("Name")),
+                    Vorname = GetCell(cells, Col("Vorname")),
+                    Geburt = GetCell(cells, Col("Geburt")),
+                    Geschlecht = WtkApp.Services.Data.AppDataRepo.GetGeschlecht(GetCell(cells, Col("Wettkampfname")), GetCell(cells,
+Col("Wettkampfnummer"))),
+                    Vereinsnummer = GetCell(cells, Col("Vereinsnummer"))
                 });
 
                 var wettkampfId = GetCell(cells, Col("WettkampfID"));
@@ -238,8 +243,8 @@
                     wettkampfListe.Add(new WettkampfImport
                     {
                         Wettkampfnummer = GetCell(cells, Col("Wettkampfnummer")),
-                        Wettkampfname   = GetCell(cells, Col("Wettkampfname")),
-                        WettkampfID     = wettkampfId
+                        Wettkampfname = GetCell(cells, Col("Wettkampfname")),
+                        WettkampfID = wettkampfId
                     });
                 }
 
@@ -248,13 +253,13 @@
                 {
                     vereinListe.Add(new Verein
                     {
-                        Vereinsnummer   = GetCell(cells, Col("Vereinsnummer")),
+                        Vereinsnummer = GetCell(cells, Col("Vereinsnummer")),
                         Vereinskurzname = GetCell(cells, Col("Vereinskurzname")),
-                        AdminName       = GetCell(cells, Col("AdminName")),
-                        AdminVorname    = GetCell(cells, Col("AdminVorname")),
-                        AdminTelefon    = GetCell(cells, Col("AdminTelefon")),
-                        AdminEmail      = GetCell(cells, Col("AdminEmail")),
-                        VereinsID       = vereinsId
+                        AdminName = GetCell(cells, Col("AdminName")),
+                        AdminVorname = GetCell(cells, Col("AdminVorname")),
+                        AdminTelefon = GetCell(cells, Col("AdminTelefon")),
+                        AdminEmail = GetCell(cells, Col("AdminEmail")),
+                        VereinsID = vereinsId
                     });
                 }
             }
@@ -278,5 +283,6 @@
     }
 
     private static string GetCell(List<string> cells, int index)
-        => index < cells.Count ? cells[index] : string.Empty;
+        => index >= 0 && index < cells.Count ? cells[index] : string.Empty;
+
 }

@@ -218,4 +218,28 @@ public class AppDataRepo
             .Where(v => vereinsnummern.Contains(v.Vereinsnummer))
             .ToListAsync();
     }
+
+    public static string GetGeschlecht(string wettkampfname, string wettkampfnummer)
+    {
+        var matchText = wettkampfname ?? string.Empty;
+
+        if (string.IsNullOrWhiteSpace(matchText) && !string.IsNullOrWhiteSpace(wettkampfnummer))
+        {
+            matchText = wettkampfnummer;
+        }
+
+        if (System.Text.RegularExpressions.Regex.IsMatch(matchText, @"\bm\b", System.Text.RegularExpressions.RegexOptions.IgnoreCase) ||
+            matchText.Contains("männlich", StringComparison.OrdinalIgnoreCase))
+        {
+            return "m";
+        }
+
+        if (System.Text.RegularExpressions.Regex.IsMatch(matchText, @"\bw\b", System.Text.RegularExpressions.RegexOptions.IgnoreCase) ||
+            matchText.Contains("weiblich", StringComparison.OrdinalIgnoreCase))
+        {
+            return "w";
+        }
+
+        return string.Empty;
+    }
 }
