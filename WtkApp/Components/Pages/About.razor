@@ -1,0 +1,60 @@
+@page "/about"
+@using System.Reflection
+@inject WtkApp.Services.FileService FileService
+@inject WtkApp.Services.VeranstaltungsService VeranstaltungsService
+
+<PageTitle>About</PageTitle>
+
+<h1>About</h1>
+
+<h2>1. Infos zur App</h2>
+<dl class="row">
+	<dt class="col-sm-3">Version</dt>
+	<dd class="col-sm-9">@AppVersion</dd>
+
+	<dt class="col-sm-3">AppDbPath</dt>
+	<dd class="col-sm-9">@FileService.AppDbPath</dd>
+</dl>
+
+<h2 class="mt-4">2. Aktuell geladene Veranstaltung</h2>
+
+@if (VeranstaltungsService.CurrentVeranstaltung is null)
+{
+	<p>Aktuell ist keine Veranstaltung geladen.</p>
+}
+else
+{
+	<dl class="row">
+		<dt class="col-sm-3">Name</dt>
+		<dd class="col-sm-9">@VeranstaltungsService.CurrentVeranstaltung.Name</dd>
+
+		<dt class="col-sm-3">Ort</dt>
+		<dd class="col-sm-9">@VeranstaltungsService.CurrentVeranstaltung.Ort</dd>
+
+		<dt class="col-sm-3">Datum</dt>
+		<dd class="col-sm-9">@VeranstaltungsService.CurrentVeranstaltung.ShortDate</dd>
+
+		<dt class="col-sm-3">Dateipfad</dt>
+		<dd class="col-sm-9">@FileService.AppDbPath</dd>
+	</dl>
+}
+
+@code {
+	private static string AppVersion
+	{
+		get
+		{
+			var assembly = typeof(Program).Assembly;
+			var informationalVersion = assembly
+				.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?
+				.InformationalVersion;
+
+			if (!string.IsNullOrWhiteSpace(informationalVersion))
+			{
+				return informationalVersion;
+			}
+
+			return assembly.GetName().Version?.ToString() ?? "unbekannt";
+		}
+	}
+}
