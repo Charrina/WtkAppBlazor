@@ -4,7 +4,7 @@ namespace WtkApp.Services.Data;
 
 public class DisziplinenBuilder
 {
-    private string _currentVeranstaltungstyp;
+    private string? _currentVeranstaltungstyp;
     private bool _currentIsMännlich;
     private bool _currentIsWeiblich;
     private Alter? _currentAltersklasse;

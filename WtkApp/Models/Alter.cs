@@ -41,7 +41,8 @@ namespace WtkApp.Models
             {
                 MinValue = MaxValue = age;
                 return;
-            }else
+            }
+            else
             {
                 // Invalid input, set to default range
                 MinValue = MinAge;
@@ -49,5 +50,13 @@ namespace WtkApp.Models
             }
         }
 
+        internal string GetString()
+        {
+            if (MinValue is null)
+                MinValue = MinAge;
+            if (MaxValue is null)
+                MaxValue = MaxAge;
+            return $"{MinValue}-{MaxValue}";
+        }
     }
 }

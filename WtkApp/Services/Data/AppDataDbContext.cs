@@ -71,7 +71,12 @@ public class AppDataDbContext : DbContext
             .HasConversion(disziplinenConverter)
             .Metadata.SetValueComparer(disziplinenComparer);
 
+        var alterConverter = new ValueConverter<Alter?, string>(
+            v => v == null ? "" : v.GetString(),
+            v => new Alter(v ?? ""));
+
         modelBuilder.Entity<Wettkampf>()
-            .OwnsOne(w => w.Altersklasse);
+            .Property(w => w.Altersklasse)
+            .HasConversion(alterConverter);
     }
 }
