@@ -219,6 +219,13 @@ public class AppDataRepo
             .ToListAsync();
     }
 
+    public async Task<List<Verein>> GetAllVereine()
+    {
+        return await _context.Vereine
+            .AsNoTracking()
+            .ToListAsync();
+    }
+
     public static string GetGeschlecht(string wettkampfname, string wettkampfnummer)
     {
         var matchText = wettkampfname ?? string.Empty;

@@ -170,7 +170,20 @@ else
                             <div class="row g-2 align-items-center">
                                 <label class="col-5 col-form-label">Vereinsnummer</label>
                                 <div class="col-7">
-                                    <input class="form-control" @bind="editTeilnehmer.Vereinsnummer" />
+                                    <select class="form-select" @bind="editTeilnehmer.Vereinsnummer">
+                                        @foreach (var verein in ActiveVereinOptions)
+                                        {
+                                            <option value="@verein.Vereinsnummer">@verein.Vereinsname</option>
+                                        }
+                                        @if (OtherVereinOptions.Any())
+                                        {
+                                            <option disabled>──────────</option>
+                                            @foreach (var verein in OtherVereinOptions)
+                                            {
+                                                <option value="@verein.Vereinsnummer">@verein.Vereinsname</option>
+                                            }
+                                        }
+                                    </select>
                                 </div>
                             </div>
                         </div>
@@ -227,6 +240,11 @@ else
     private bool showEditModal;
     private WtkApp.Models.Teilnehmer? editTeilnehmer;
     private string? editError;
+    private List<VereinOption> activeVereinOptions = [];
+    private List<VereinOption> otherVereinOptions = [];
+
+    private IEnumerable<VereinOption> ActiveVereinOptions => activeVereinOptions;
+    private IEnumerable<VereinOption> OtherVereinOptions => otherVereinOptions;
 
     private IEnumerable<string> ActiveVereine => teilnehmer
         .Select(t => GetVereinsname(t.Vereinsnummer))
@@ -291,6 +309,8 @@ else
                     .Where(v => !string.IsNullOrWhiteSpace(v.Vereinsnummer))
                     .ToDictionary(v => v.Vereinsnummer, v => v.Vereinskurzname, StringComparer.OrdinalIgnoreCase);
             }
+
+            await BuildVereinOptionsAsync();
         }
         catch (Exception ex)
         {
@@ -344,6 +364,16 @@ else
     private void OpenEditModal(WtkApp.Models.Teilnehmer eintrag)
     {
         editTeilnehmer = CloneTeilnehmer(eintrag);
+
+        // Falls Vereinsnummer nicht in der Liste ist, als zusätzliche Option anbieten.
+        if (editTeilnehmer is not null
+            && !string.IsNullOrWhiteSpace(editTeilnehmer.Vereinsnummer)
+            && !activeVereinOptions.Any(v => string.Equals(v.Vereinsnummer, editTeilnehmer.Vereinsnummer, StringComparison.OrdinalIgnoreCase))
+            && !otherVereinOptions.Any(v => string.Equals(v.Vereinsnummer, editTeilnehmer.Vereinsnummer, StringComparison.OrdinalIgnoreCase)))
+        {
+            otherVereinOptions.Insert(0, new VereinOption(editTeilnehmer.Vereinsnummer, editTeilnehmer.Vereinsnummer));
+        }
+
         editError = null;
         showEditModal = true;
     }
@@ -406,6 +436,45 @@ else
             Fehlt = source.Fehlt
         };
     }
+
+    private async Task BuildVereinOptionsAsync()
+    {
+        var activeNummern = teilnehmer
+            .Select(t => t.Vereinsnummer)
+            .Where(v => !string.IsNullOrWhiteSpace(v))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+        var allVereine = await AppDataRepo.GetAllVereine();
+
+        var allByNummer = allVereine
+            .Where(v => !string.IsNullOrWhiteSpace(v.Vereinsnummer))
+            .GroupBy(v => v.Vereinsnummer, StringComparer.OrdinalIgnoreCase)
+            .Select(g => g.First())
+            .ToList();
+
+        activeVereinOptions = allByNummer
+            .Where(v => activeNummern.Contains(v.Vereinsnummer))
+            .Select(v => new VereinOption(v.Vereinsnummer, DisplayVerein(v)))
+            .OrderBy(v => v.Vereinsname, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+        otherVereinOptions = allByNummer
+            .Where(v => !activeNummern.Contains(v.Vereinsnummer))
+            .Select(v => new VereinOption(v.Vereinsnummer, DisplayVerein(v)))
+            .OrderBy(v => v.Vereinsname, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+    }
+
+    private static string DisplayVerein(Verein verein)
+    {
+        var name = string.IsNullOrWhiteSpace(verein.Vereinskurzname)
+            ? verein.Vereinsnummer
+            : verein.Vereinskurzname;
+        return $"{name} ({verein.Vereinsnummer})";
+    }
+
+    private record VereinOption(string Vereinsnummer, string Vereinsname);
 
     private static bool MatchesSearch(WtkApp.Models.Teilnehmer eintrag, string query)
     {
