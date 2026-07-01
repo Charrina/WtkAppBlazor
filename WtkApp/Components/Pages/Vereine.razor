@@ -1,8 +1,8 @@
 @page "/vereine"
-@page "/vereine/{veranstaltungsId:int}"
 @layout MainLayout
 @using WtkApp.Models
 @inject WtkApp.Services.VeranstaltungsService VeranstaltungsService
+@inject WtkApp.Services.VeranstaltungsDbService VeranstaltungsDbService
 @inject WtkApp.Services.Data.AppDataRepo Repo
 
 <PageTitle>Vereine - @(veranstaltung?.Name ?? "---")</PageTitle>
@@ -23,8 +23,6 @@ else if (veranstaltung is null)
 }
 else
 {
-    <div class="text-body-secondary mb-3">@veranstaltung.Ort - @veranstaltung.Veranstaltungstyp - @veranstaltung.ShortDate</div>
-
     @if (vereine.Count == 0)
     {
         <div class="alert alert-info">Keine Vereine für diese Veranstaltung vorhanden.</div>
@@ -73,11 +71,39 @@ else
 
         try
         {
+            // Hole die aktuelle Veranstaltung vom Service
             veranstaltung = VeranstaltungsService.CurrentVeranstaltung;
 
-            if (veranstaltung is not null)
+            if (veranstaltung == null)
             {
-                vereine = null;
+                loadError = "Veranstaltung nicht gefunden.";
+                vereine = [];
+            }
+            else if (VeranstaltungsDbService.IsVeranstaltungOpen)
+            {
+                // Lade Teilnehmer aus der Veranstaltungs-DB
+                var teilnehmer = VeranstaltungsDbService.LoadTeilnehmer();
+
+                // Extrahiere eindeutige Vereinsnummern
+                var vereinsnummern = teilnehmer
+                    .Select(t => t.Vereinsnummer)
+                    .Where(v => !string.IsNullOrWhiteSpace(v))
+                    .Distinct()
+                    .ToList();
+
+                if (vereinsnummern.Count == 0)
+                {
+                    vereine = [];
+                }
+                else
+                {
+                    // Hole Vereine aus dem Repository basierend auf den Vereinsnummern
+                    vereine = await Repo.GetVereine(vereinsnummern) ?? [];
+                }
+            }
+            else
+            {
+                vereine = [];
             }
         }
         catch (Exception ex)

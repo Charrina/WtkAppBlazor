@@ -11,10 +11,12 @@ public class VeranstaltungsService
     private int? _currentVeranstaltungId;
 
     private readonly IDbContextFactory<AppDataDbContext> _dbContextFactory;
+    private readonly VeranstaltungsDbService _veranstaltungsDbService;
 
-    public VeranstaltungsService(IDbContextFactory<AppDataDbContext> dbContextFactory)
+    public VeranstaltungsService(IDbContextFactory<AppDataDbContext> dbContextFactory, VeranstaltungsDbService veranstaltungsDbService)
     {
         _dbContextFactory = dbContextFactory;
+        _veranstaltungsDbService = veranstaltungsDbService;
     }
 
     public Veranstaltung? CurrentVeranstaltung
@@ -38,6 +40,18 @@ public class VeranstaltungsService
 
         lock (_sync)
         {
+            // Schließe alte Veranstaltungs-DB, falls vorhanden
+            if (_currentVeranstaltung != null && !string.IsNullOrWhiteSpace(_currentVeranstaltung.VeranstaltungsDbPath))
+            {
+                _veranstaltungsDbService.CloseVeranstaltung();
+            }
+
+            // Öffne neue Veranstaltungs-DB, falls DBPath vorhanden
+            if (loaded != null && !string.IsNullOrWhiteSpace(loaded.VeranstaltungsDbPath))
+            {
+                _veranstaltungsDbService.OpenVeranstaltung(loaded.VeranstaltungsDbPath);
+            }
+
             _currentVeranstaltung = loaded;
             _currentVeranstaltungId = loaded?.Id;
         }
@@ -47,8 +61,46 @@ public class VeranstaltungsService
     {
         lock (_sync)
         {
+            // Schließe Veranstaltungs-DB
+            if (_currentVeranstaltung != null && !string.IsNullOrWhiteSpace(_currentVeranstaltung.VeranstaltungsDbPath))
+            {
+                _veranstaltungsDbService.CloseVeranstaltung();
+            }
+
             _currentVeranstaltung = null;
             _currentVeranstaltungId = null;
+        }
+    }
+
+    public async Task DeleteVeranstaltungAsync(int id)
+    {
+        // Schließe die Veranstaltung, falls sie gerade aktiv ist
+        if (_currentVeranstaltungId == id)
+        {
+            Clear();
+        }
+
+        await using var dbContext = await _dbContextFactory.CreateDbContextAsync();
+        var veranstaltung = await dbContext.Veranstaltungen.FindAsync(id);
+        
+        if (veranstaltung != null)
+        {
+            // Lösche die Datenbankdatei, falls vorhanden
+            if (!string.IsNullOrWhiteSpace(veranstaltung.VeranstaltungsDbPath) && File.Exists(veranstaltung.VeranstaltungsDbPath))
+            {
+                try
+                {
+                    File.Delete(veranstaltung.VeranstaltungsDbPath);
+                }
+                catch
+                {
+                    // Ignoriere Fehler beim Löschen der Datei
+                }
+            }
+
+            // Lösche den Datensatz aus der Datenbank
+            dbContext.Veranstaltungen.Remove(veranstaltung);
+            await dbContext.SaveChangesAsync();
         }
     }
 }

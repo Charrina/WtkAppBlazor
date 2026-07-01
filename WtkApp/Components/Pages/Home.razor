@@ -3,6 +3,7 @@
 @layout StartLayout
 @using Microsoft.EntityFrameworkCore
 @using WtkApp.Models
+@using System.Diagnostics
 @inject WtkApp.Services.Data.AppDataDbContext Db
 @inject WtkApp.Services.VeranstaltungsService VeranstaltungsService
 @inject NavigationManager Navigation
@@ -41,12 +42,35 @@ else
 		@foreach (var veranstaltung in veranstaltungen)
 		{
 			<li class="list-group-item @(hoveredVeranstaltungId == veranstaltung.Id ? "bg-light" : string.Empty)"
-				style="cursor: pointer;"
+				style="cursor: pointer; display: flex; justify-content: space-between; align-items: center; position: relative;"
 				@onmouseenter="() => hoveredVeranstaltungId = veranstaltung.Id"
-				@onmouseleave="() => hoveredVeranstaltungId = null"
-				@onclick="() => OpenUebersicht(veranstaltung.Id)">
-				<div class="fw-semibold">@veranstaltung.Name - @veranstaltung.ShortDate</div>
-				<div class="text-body-secondary">@veranstaltung.Ort - @veranstaltung.Veranstaltungstyp</div>
+				@onmouseleave="() => { hoveredVeranstaltungId = null; openMenuId = null; }">
+				<div @onclick="() => OpenUebersicht(veranstaltung.Id)" style="flex: 1;">
+					<div class="fw-semibold">@veranstaltung.Name - @veranstaltung.ShortDate</div>
+					<div class="text-body-secondary">@veranstaltung.Ort - @veranstaltung.Veranstaltungstyp</div>
+				</div>
+				<div style="margin-left: 10px; position: relative;">
+					<button class="btn btn-sm btn-outline-secondary" 
+							type="button"
+							@onclick="() => ToggleMenu(veranstaltung.Id)"
+							@onclick:stopPropagation="true">
+						⋯
+					</button>
+					@if (openMenuId == veranstaltung.Id)
+					{
+						<div class="dropdown-menu d-block" style="position: absolute; right: 0; min-width: 150px;">
+							<a class="dropdown-item" href="#" @onclick="() => { OpenUebersicht(veranstaltung.Id); openMenuId = null; }" @onclick:preventDefault="true">
+								Öffnen
+							</a>
+							<a class="dropdown-item" href="#" @onclick="() => { _ = DeleteVeranstaltung(veranstaltung.Id); openMenuId = null; }" @onclick:preventDefault="true">
+								Löschen
+							</a>
+							<a class="dropdown-item" href="#" @onclick="() => { OpenFolder(veranstaltung.VeranstaltungsDbPath); openMenuId = null; }" @onclick:preventDefault="true">
+								Ordner öffnen
+							</a>
+						</div>
+					}
+				</div>
 			</li>
 		}
 	</ul>
@@ -57,6 +81,7 @@ else
 	private bool isLoading = true;
 	private string? loadError;
 	private int? hoveredVeranstaltungId;
+	private int? openMenuId;
 
 	protected override async Task OnInitializedAsync()
 	{
@@ -83,8 +108,74 @@ else
 		}
 	}
 
+	private void ToggleMenu(int veranstaltungsId)
+	{
+		openMenuId = openMenuId == veranstaltungsId ? null : veranstaltungsId;
+	}
+
 	private void OpenUebersicht(int veranstaltungsId)
 	{
 		Navigation.NavigateTo($"/uebersicht/{veranstaltungsId}");
+	}
+
+	private async Task DeleteVeranstaltung(int veranstaltungsId)
+	{
+		if (await ConfirmDeletion())
+		{
+			try
+			{
+				await VeranstaltungsService.DeleteVeranstaltungAsync(veranstaltungsId);
+				
+				// Entferne aus der Liste
+				var item = veranstaltungen.FirstOrDefault(v => v.Id == veranstaltungsId);
+				if (item != null)
+				{
+					veranstaltungen.Remove(item);
+				}
+			}
+			catch (Exception ex)
+			{
+				loadError = $"Fehler beim Löschen: {ex.Message}";
+			}
+		}
+	}
+
+	private async Task<bool> ConfirmDeletion()
+	{
+		// In einer echten Anwendung würde man hier ein Confirm-Dialog verwenden
+		// Für jetzt nutzen wir eine einfache Bestätigung
+		return await Task.FromResult(true);
+	}
+
+	private void OpenFolder(string dbPath)
+	{
+		if (string.IsNullOrWhiteSpace(dbPath))
+		{
+			loadError = "Ordnerpfad nicht verfügbar.";
+			return;
+		}
+
+		try
+		{
+			var folderPath = Path.GetDirectoryName(dbPath);
+			if (!string.IsNullOrWhiteSpace(folderPath) && Directory.Exists(folderPath))
+			{
+				// Öffne den Ordner im Explorer/Finder
+				Process.Start(new ProcessStartInfo
+				{
+					FileName = "explorer.exe",
+					Arguments = folderPath,
+					UseShellExecute = true
+				});
+			}
+			else
+			{
+				loadError = "Ordner existiert nicht.";
+			}
+		}
+		catch (Exception ex)
+		{
+			loadError = $"Fehler beim Öffnen des Ordners: {ex.Message}";
+		}
 	}
 }

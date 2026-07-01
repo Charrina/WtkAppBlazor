@@ -20,6 +20,9 @@ public class AppDataRepo
 
     public async Task<int> AddVeranstaltungAsync(Veranstaltung veranstaltung, WtkCreateState wtkCreateState)
     {
+        // Vergleiche und aktualisiere Vereine
+        CompareAndUpdateVereine(wtkCreateState);
+
         int veranstaltungsDefinitionId = CompareAndUpdateVeranstaltungsDefinition(veranstaltung, wtkCreateState);
         veranstaltung.VeranstaltungsDefinitionId = veranstaltungsDefinitionId;
 
@@ -27,6 +30,41 @@ public class AppDataRepo
         await _context.SaveChangesAsync();
 
         return veranstaltung.Id;
+    }
+
+    private void CompareAndUpdateVereine(WtkCreateState wtkCreateState)
+    {
+        foreach (var importedVerein in wtkCreateState.VereinListe)
+        {
+            if (string.IsNullOrWhiteSpace(importedVerein.VereinsID))
+            {
+                continue; // Überspringe Vereine ohne VereinsID
+            }
+
+            // Prüfe, ob Verein bereits existiert
+            var existingVerein = _context.Vereine
+                .FirstOrDefault(v => v.VereinsID == importedVerein.VereinsID);
+
+            if (existingVerein != null)
+            {
+                // Update existing Verein
+                existingVerein.Vereinskurzname = importedVerein.Vereinskurzname;
+                existingVerein.Vereinsnummer = importedVerein.Vereinsnummer;
+                existingVerein.AdminName = importedVerein.AdminName;
+                existingVerein.AdminVorname = importedVerein.AdminVorname;
+                existingVerein.AdminTelefon = importedVerein.AdminTelefon;
+                existingVerein.AdminEmail = importedVerein.AdminEmail;
+
+                _context.Vereine.Update(existingVerein);
+            }
+            else
+            {
+                // Füge neuen Verein hinzu
+                _context.Vereine.Add(importedVerein);
+            }
+        }
+
+        _context.SaveChanges();
     }
 
     private int CompareAndUpdateVeranstaltungsDefinition(Veranstaltung veranstaltung, WtkCreateState wtkCreateState)
@@ -162,6 +200,22 @@ public class AppDataRepo
     {
         return await _context.VeranstaltungsDefinitionen
             .AsNoTracking()
+            .ToListAsync();
+    }
+
+    /// <summary>
+    /// Holt Vereine basierend auf einer Liste von Vereinsnummern
+    /// </summary>
+    public async Task<List<Verein>> GetVereine(List<string> vereinsnummern)
+    {
+        if (vereinsnummern == null || vereinsnummern.Count == 0)
+        {
+            return [];
+        }
+
+        return await _context.Vereine
+            .AsNoTracking()
+            .Where(v => vereinsnummern.Contains(v.Vereinsnummer))
             .ToListAsync();
     }
 }
