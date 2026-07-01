@@ -28,9 +28,20 @@ else if (teilnehmer.Count == 0)
 }
 else
 {
-    <div class="mb-3">
-        <input type="search" class="form-control" placeholder="Suche (text, #startnummer, ak, fehlt)" @bind="searchTerm"
-               @bind:event="oninput" />
+    <div class="row g-2 mb-3">
+        <div class="col-12 col-md-8">
+            <input type="search" class="form-control" placeholder="Suche (text, #startnummer, ak, fehlt)" @bind="searchTerm"
+                   @bind:event="oninput" />
+        </div>
+        <div class="col-12 col-md-4">
+            <select class="form-select" @bind="selectedVerein">
+                <option value="">Alle aktiven Vereine</option>
+                @foreach (var verein in ActiveVereine)
+                {
+                    <option value="@verein">@verein</option>
+                }
+            </select>
+        </div>
     </div>
 
     <div class="table-responsive teilnehmer-table-scroll">
@@ -101,18 +112,32 @@ else
     private bool isLoading = true;
     private string? loadError;
     private string searchTerm = string.Empty;
+    private string selectedVerein = string.Empty;
+
+    private IEnumerable<string> ActiveVereine => teilnehmer
+        .Select(t => GetVereinsname(t.Vereinsnummer))
+        .Where(name => !string.IsNullOrWhiteSpace(name))
+        .Distinct(StringComparer.OrdinalIgnoreCase)
+        .OrderBy(name => name);
 
     private IEnumerable<WtkApp.Models.Teilnehmer> FilteredTeilnehmer
     {
         get
         {
-            if (string.IsNullOrWhiteSpace(searchTerm))
+            IEnumerable<WtkApp.Models.Teilnehmer> query = teilnehmer;
+
+            if (!string.IsNullOrWhiteSpace(selectedVerein))
             {
-                return teilnehmer;
+                query = query.Where(t => string.Equals(GetVereinsname(t.Vereinsnummer), selectedVerein, StringComparison.OrdinalIgnoreCase));
             }
 
-            var query = searchTerm.Trim();
-            return teilnehmer.Where(t => MatchesSearch(t, query));
+            if (string.IsNullOrWhiteSpace(searchTerm))
+            {
+                return query;
+            }
+
+            var search = searchTerm.Trim();
+            return query.Where(t => MatchesSearch(t, search));
         }
     }
 
