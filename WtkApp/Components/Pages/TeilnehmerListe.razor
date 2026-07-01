@@ -62,7 +62,7 @@ else
             <tbody>
                 @foreach (var eintrag in FilteredTeilnehmer)
                 {
-                    <tr>
+                    <tr @ondblclick="() => OpenEditModal(eintrag)" style="cursor: pointer;" title="Doppelklick zum Bearbeiten">
                         <td>@eintrag.Startnummer</td>
                         <td>@eintrag.Name</td>
                         <td>@eintrag.Vorname</td>
@@ -91,6 +91,117 @@ else
     </div>
 }
 
+@if (showEditModal && editTeilnehmer is not null)
+{
+    <div class="modal fade show d-block" tabindex="-1" style="background-color: rgba(0, 0, 0, 0.5);" @onclick="CloseEditModal">
+        <div class="modal-dialog modal-lg modal-dialog-scrollable" @onclick:stopPropagation="true">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title">Teilnehmer bearbeiten</h5>
+                    <button type="button" class="btn-close" aria-label="Close" @onclick="CloseEditModal"></button>
+                </div>
+                <div class="modal-body">
+                    @if (!string.IsNullOrWhiteSpace(editError))
+                    {
+                        <div class="alert alert-danger">@editError</div>
+                    }
+
+                    <div class="row g-3 align-items-center">
+                        <div class="col-12 col-lg-6">
+                            <div class="row g-2 align-items-center">
+                                <label class="col-5 col-form-label">PersonID</label>
+                                <div class="col-7">
+                                    <input class="form-control" value="@editTeilnehmer.PersonID" readonly />
+                                </div>
+                            </div>
+                        </div>
+                        <div class="col-12 col-lg-6">
+                            <div class="row g-2 align-items-center">
+                                <label class="col-5 col-form-label">Startnummer</label>
+                                <div class="col-7">
+                                    <input type="number" class="form-control" @bind="editTeilnehmer.Startnummer" readonly />
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="col-12 col-lg-6">
+                            <div class="row g-2 align-items-center">
+                                <label class="col-5 col-form-label">Name</label>
+                                <div class="col-7">
+                                    <input class="form-control" @bind="editTeilnehmer.Name" />
+                                </div>
+                            </div>
+                        </div>
+                        <div class="col-12 col-lg-6">
+                            <div class="row g-2 align-items-center">
+                                <label class="col-5 col-form-label">Vorname</label>
+                                <div class="col-7">
+                                    <input class="form-control" @bind="editTeilnehmer.Vorname" />
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="col-12 col-lg-6">
+                            <div class="row g-2 align-items-center">
+                                <label class="col-5 col-form-label">Wettkampfnummer</label>
+                                <div class="col-7">
+                                    <input class="form-control" @bind="editTeilnehmer.Wettkampfnummer" />
+                                </div>
+                            </div>
+                        </div>
+                        <div class="col-12 col-lg-6">
+                            <div class="row g-2 align-items-center">
+                                <label class="col-5 col-form-label">Geburt</label>
+                                <div class="col-7">
+                                    <input class="form-control" @bind="editTeilnehmer.Geburt" />
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="col-12 col-lg-6">
+                            <div class="row g-2 align-items-center">
+                                <label class="col-5 col-form-label">Geschlecht</label>
+                                <div class="col-7">
+                                    <input class="form-control" @bind="editTeilnehmer.Geschlecht" />
+                                </div>
+                            </div>
+                        </div>
+                        <div class="col-12 col-lg-6">
+                            <div class="row g-2 align-items-center">
+                                <label class="col-5 col-form-label">Vereinsnummer</label>
+                                <div class="col-7">
+                                    <input class="form-control" @bind="editTeilnehmer.Vereinsnummer" />
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="col-12 col-lg-6">
+                            <div class="row g-2 align-items-center">
+                                <label for="edit-istak" class="col-5 col-form-label">Ist AK</label>
+                                <div class="col-7">
+                                    <input id="edit-istak" type="checkbox" class="form-check-input" @bind="editTeilnehmer.IstAK" />
+                                </div>
+                            </div>
+                        </div>
+                        <div class="col-12 col-lg-6">
+                            <div class="row g-2 align-items-center">
+                                <label for="edit-fehlt" class="col-5 col-form-label">Fehlt</label>
+                                <div class="col-7">
+                                    <input id="edit-fehlt" type="checkbox" class="form-check-input" @bind="editTeilnehmer.Fehlt" />
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" @onclick="CloseEditModal">Abbrechen</button>
+                    <button type="button" class="btn btn-primary" @onclick="SaveEditModalAsync">Speichern</button>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
 <style>
     .teilnehmer-table-scroll {
         max-height: 70vh;
@@ -113,6 +224,9 @@ else
     private string? loadError;
     private string searchTerm = string.Empty;
     private string selectedVerein = string.Empty;
+    private bool showEditModal;
+    private WtkApp.Models.Teilnehmer? editTeilnehmer;
+    private string? editError;
 
     private IEnumerable<string> ActiveVereine => teilnehmer
         .Select(t => GetVereinsname(t.Vereinsnummer))
@@ -225,6 +339,72 @@ else
         {
             loadError = $"Fehler beim Speichern der Teilnehmerflags: {ex.Message}";
         }
+    }
+
+    private void OpenEditModal(WtkApp.Models.Teilnehmer eintrag)
+    {
+        editTeilnehmer = CloneTeilnehmer(eintrag);
+        editError = null;
+        showEditModal = true;
+    }
+
+    private void CloseEditModal()
+    {
+        showEditModal = false;
+        editTeilnehmer = null;
+        editError = null;
+    }
+
+    private async Task SaveEditModalAsync()
+    {
+        if (editTeilnehmer is null)
+        {
+            return;
+        }
+
+        try
+        {
+            await VeranstaltungsDbService.UpdateTeilnehmer(editTeilnehmer);
+
+            var target = teilnehmer.FirstOrDefault(t => t.PersonID == editTeilnehmer.PersonID);
+            if (target is not null)
+            {
+                target.Startnummer = editTeilnehmer.Startnummer;
+                target.Wettkampfnummer = editTeilnehmer.Wettkampfnummer;
+                target.Name = editTeilnehmer.Name;
+                target.Vorname = editTeilnehmer.Vorname;
+                target.Geburt = editTeilnehmer.Geburt;
+                target.Geschlecht = editTeilnehmer.Geschlecht;
+                target.Vereinsnummer = editTeilnehmer.Vereinsnummer;
+                target.IstAK = editTeilnehmer.IstAK;
+                target.Fehlt = editTeilnehmer.Fehlt;
+            }
+
+            teilnehmer = teilnehmer.OrderBy(t => t.Startnummer).ToList();
+            loadError = null;
+            CloseEditModal();
+        }
+        catch (Exception ex)
+        {
+            editError = $"Fehler beim Speichern: {ex.Message}";
+        }
+    }
+
+    private static WtkApp.Models.Teilnehmer CloneTeilnehmer(WtkApp.Models.Teilnehmer source)
+    {
+        return new WtkApp.Models.Teilnehmer
+        {
+            Startnummer = source.Startnummer,
+            Wettkampfnummer = source.Wettkampfnummer,
+            PersonID = source.PersonID,
+            Name = source.Name,
+            Vorname = source.Vorname,
+            Geburt = source.Geburt,
+            Geschlecht = source.Geschlecht,
+            Vereinsnummer = source.Vereinsnummer,
+            IstAK = source.IstAK,
+            Fehlt = source.Fehlt
+        };
     }
 
     private static bool MatchesSearch(WtkApp.Models.Teilnehmer eintrag, string query)

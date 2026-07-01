@@ -215,6 +215,31 @@ public class VeranstaltungsDbService : IDisposable
         await _currentContext!.SaveChangesAsync();
     }
 
+    public async Task UpdateTeilnehmer(Teilnehmer updatedTeilnehmer)
+    {
+        EnsureVeranstaltungOpen();
+
+        var teilnehmer = await _currentContext!.Teilnehmer
+            .FirstOrDefaultAsync(t => t.PersonID == updatedTeilnehmer.PersonID);
+
+        if (teilnehmer is null)
+        {
+            throw new InvalidOperationException($"Teilnehmer mit PersonID '{updatedTeilnehmer.PersonID}' nicht gefunden.");
+        }
+
+        teilnehmer.Startnummer = updatedTeilnehmer.Startnummer;
+        teilnehmer.Wettkampfnummer = updatedTeilnehmer.Wettkampfnummer;
+        teilnehmer.Name = updatedTeilnehmer.Name;
+        teilnehmer.Vorname = updatedTeilnehmer.Vorname;
+        teilnehmer.Geburt = updatedTeilnehmer.Geburt;
+        teilnehmer.Geschlecht = updatedTeilnehmer.Geschlecht;
+        teilnehmer.Vereinsnummer = updatedTeilnehmer.Vereinsnummer;
+        teilnehmer.IstAK = updatedTeilnehmer.IstAK;
+        teilnehmer.Fehlt = updatedTeilnehmer.Fehlt;
+
+        await _currentContext!.SaveChangesAsync();
+    }
+
     /// <summary>
     /// Speichert Veranstaltungsdaten (Metadaten + Teilnehmer)
     /// </summary>
