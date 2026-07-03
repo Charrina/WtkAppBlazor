@@ -3,6 +3,7 @@ namespace WtkApp.Models;
 public class Teilnehmer
 {
     public int Startnummer { get; set; }
+    public int Riege { get; set; }
     public string Wettkampfnummer { get; set; } = string.Empty;
     public string PersonID { get; set; } = string.Empty;
     public string Name { get; set; } = string.Empty;

@@ -59,6 +59,11 @@ public class VeranstaltungsDbContext : DbContext
             .HasDefaultValue(0);
 
         modelBuilder.Entity<Teilnehmer>()
+            .Property(t => t.Riege)
+            .IsRequired()
+            .HasDefaultValue(0);
+
+        modelBuilder.Entity<Teilnehmer>()
             .Property(t => t.Wettkampfnummer)
             .IsRequired()
             .HasMaxLength(50);

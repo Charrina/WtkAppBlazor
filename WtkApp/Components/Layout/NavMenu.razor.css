@@ -51,6 +51,10 @@
     padding-bottom: 0.5rem;
 }
 
+.nav-group {
+    padding-bottom: 0.5rem;
+}
+
     .nav-item:first-of-type {
         padding-top: 1rem;
     }
@@ -70,6 +74,29 @@
         line-height: 3rem;
         width: 100%;
     }
+
+.nav-group-summary {
+    list-style: none;
+    user-select: none;
+    cursor: pointer;
+}
+
+.nav-group-summary::-webkit-details-marker {
+    display: none;
+}
+
+.nav-group[open] > .nav-group-summary {
+    background-color: rgba(255,255,255,0.1);
+    color: white;
+}
+
+.nav-group-items {
+    padding-left: 0.75rem;
+}
+
+.nav-subitem {
+    padding-bottom: 0.25rem;
+}
 
 .nav-item ::deep a.active {
     background-color: rgba(255,255,255,0.37);

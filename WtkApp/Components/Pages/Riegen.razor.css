@@ -1,0 +1,60 @@
+.riegen-toolbar {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    margin-bottom: 0.5rem;
+}
+
+.riegen-table-shell {
+    max-height: calc(100vh - 14rem);
+    overflow-y: auto;
+}
+
+.riegen-table thead th {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    background-color: var(--bs-body-bg);
+}
+
+.riegen-group-row td {
+    font-weight: 600;
+    background-color: rgba(0, 0, 0, 0.06);
+    cursor: pointer;
+    user-select: none;
+    -webkit-user-select: none;
+}
+
+.riegen-group-toggle {
+    display: inline-block;
+    margin-right: 0.5rem;
+    transition: transform 0.15s ease-in-out;
+}
+
+.riegen-group-toggle.expanded {
+    transform: rotate(90deg);
+}
+
+.riegen-table tbody tr {
+    cursor: pointer;
+}
+
+.riegen-table tbody tr.riegen-group-row {
+    cursor: default;
+}
+
+.riegen-table tbody td {
+    user-select: none;
+    -webkit-user-select: none;
+}
+
+.riegen-table tbody td input,
+.riegen-table tbody td textarea,
+.riegen-table tbody td select {
+    user-select: text;
+    -webkit-user-select: text;
+}
+
+.riegen-table tbody tr.riegen-row-selected td {
+    background-color: rgba(13, 110, 253, 0.24) !important;
+}

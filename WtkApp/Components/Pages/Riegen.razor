@@ -1,0 +1,362 @@
+@page "/riegen"
+@rendermode InteractiveServer
+@layout MainLayout
+@using WtkApp.Models
+@inject WtkApp.Services.Data.AppDataRepo AppDataRepo
+@inject WtkApp.Services.VeranstaltungsService VeranstaltungsService
+@inject WtkApp.Services.VeranstaltungsDbService VeranstaltungsDbService
+
+<PageTitle>Riegen - @(veranstaltung?.Name ?? "---")</PageTitle>
+
+<div class="riegen-page-content" @onclick="ClearSelection">
+	<h1>Riegen</h1>
+
+	@if (isLoading)
+	{
+		<p>Lade Teilnehmer...</p>
+	}
+	else if (!string.IsNullOrWhiteSpace(loadError))
+	{
+		<div class="alert alert-danger">@loadError</div>
+	}
+	else if (veranstaltung is null)
+	{
+		<div class="alert alert-warning">Die Veranstaltung wurde nicht gefunden.</div>
+	}
+	else if (teilnehmer.Count == 0)
+	{
+		<div class="alert alert-info">Für diese Veranstaltung sind keine Teilnehmer gespeichert.</div>
+	}
+	else
+	{
+		<div class="riegen-toolbar">
+			<button type="button"
+					class="btn btn-info button-icon-only"
+					@onclick="CollapseAllGroups"
+					title="Alle Riegen zuklappen"
+					aria-label="Alle Riegen zuklappen">
+				<img src="@Assets["icons/chevrons-up.svg"]" alt="" aria-hidden="true" class="button-icon" />
+			</button>
+		</div>
+
+		<div class="riegen-table-shell table-responsive" @onclick:stopPropagation="true">
+			<table class="table table-striped table-hover align-middle riegen-table">
+			<thead>
+				<tr>
+					<th>Vorname</th>
+					<th>Nachname</th>
+					<th>Jahrgang</th>
+					<th>Verein</th>
+					<th>Wettkampf</th>
+					<th>Riege</th>
+				</tr>
+			</thead>
+			<tbody>
+				@foreach (var gruppe in GroupedTeilnehmer)
+				{
+					var isExpanded = IsGroupExpanded(gruppe.Key);
+					<tr @key="gruppe.Key" class="riegen-group-row" @onclick="() => ToggleGroup(gruppe.Key)">
+						<td colspan="6">
+							<span class="riegen-group-toggle @(isExpanded ? "expanded" : null)">></span>
+							@GetGruppenTitel(gruppe)
+						</td>
+					</tr>
+
+					@if (isExpanded)
+					{
+						@foreach (var eintrag in gruppe)
+						{
+							<tr @key="eintrag.PersonID" class="@(IsSelected(eintrag) ? "riegen-row-selected" : null)" @onclick="e => OnTeilnehmerRowClick(eintrag, e)">
+								<td>@eintrag.Vorname</td>
+								<td>@eintrag.Name</td>
+								<td>@eintrag.GetJahrgang()</td>
+								<td>@GetVereinsname(eintrag.Vereinsnummer)</td>
+								<td>@eintrag.Wettkampfnummer</td>
+								<td style="max-width: 8rem;">
+									<input type="number"
+										   min="0"
+										   class="form-control form-control-sm"
+										   value="@GetRiegeInputValue(eintrag.Riege)"
+										   @onclick:stopPropagation="true"
+										   @onchange="async e => await OnRiegeChangedAsync(eintrag, e)" />
+								</td>
+							</tr>
+						}
+					}
+				}
+			</tbody>
+			</table>
+		</div>
+	}
+	</div>
+
+
+@code {
+	private Veranstaltung? veranstaltung;
+	private List<Teilnehmer> teilnehmer = [];
+	private bool isLoading = true;
+	private string? loadError;
+	private Dictionary<string, string> vereinsnamenByNummer = new(StringComparer.OrdinalIgnoreCase);
+	private Dictionary<string, string> wettkampfnameByNummer = new(StringComparer.OrdinalIgnoreCase);
+	private readonly HashSet<int> collapsedGroups = [];
+	private readonly HashSet<string> selectedTeilnehmerIds = [];
+	private int? lastActivatedVisibleIndex;
+	private IEnumerable<IGrouping<int, Teilnehmer>> GroupedTeilnehmer =>
+		teilnehmer
+			.GroupBy(t => t.Riege)
+			.OrderBy(g => g.Key == 0 ? -1 : g.Key);
+
+	protected override async Task OnParametersSetAsync()
+	{
+		isLoading = true;
+		loadError = null;
+		teilnehmer = [];
+		vereinsnamenByNummer = new(StringComparer.OrdinalIgnoreCase);
+		wettkampfnameByNummer = new(StringComparer.OrdinalIgnoreCase);
+
+		try
+		{
+			veranstaltung = VeranstaltungsService.CurrentVeranstaltung;
+
+			if (veranstaltung is null)
+			{
+				loadError = "Es ist keine Veranstaltung geladen. Bitte zuerst eine Veranstaltung in der Übersicht öffnen.";
+				return;
+			}
+
+			if (!VeranstaltungsDbService.IsVeranstaltungOpen)
+			{
+				loadError = "Für diese Veranstaltung ist keine Teilnehmer-Datenbank geöffnet.";
+				return;
+			}
+
+			teilnehmer = VeranstaltungsDbService.LoadTeilnehmer();
+
+			var vereinsnummern = teilnehmer
+				.Select(t => t.Vereinsnummer)
+				.Where(v => !string.IsNullOrWhiteSpace(v))
+				.Distinct(StringComparer.OrdinalIgnoreCase)
+				.ToList();
+
+			if (vereinsnummern.Count > 0)
+			{
+				vereinsnamenByNummer = (await AppDataRepo.GetVereine(vereinsnummern))
+					.Where(v => !string.IsNullOrWhiteSpace(v.Vereinsnummer))
+					.ToDictionary(v => v.Vereinsnummer, v => v.Vereinskurzname, StringComparer.OrdinalIgnoreCase);
+			}
+
+			var definitions = await AppDataRepo.GetVeranstaltungsDefinitionenAsync();
+			var veranstaltungsDefinition = definitions.FirstOrDefault(d => d.Id == veranstaltung.VeranstaltungsDefinitionId);
+
+			if (veranstaltungsDefinition is not null)
+			{
+				wettkampfnameByNummer = veranstaltungsDefinition.Wettkaempfe
+					.Where(w => !string.IsNullOrWhiteSpace(w.Wettkampfnummer))
+					.GroupBy(w => w.Wettkampfnummer, StringComparer.OrdinalIgnoreCase)
+					.ToDictionary(
+						g => g.Key,
+						g => string.IsNullOrWhiteSpace(g.First().Wettkampfname)
+							? g.First().Wettkampfnummer
+							: g.First().Wettkampfname,
+						StringComparer.OrdinalIgnoreCase);
+			}
+
+			SortTeilnehmer();
+		}
+		catch (Exception ex)
+		{
+			loadError = $"Fehler beim Laden der Riegen-Daten: {ex.Message}";
+		}
+		finally
+		{
+			isLoading = false;
+		}
+	}
+
+	private string GetVereinsname(string vereinsnummer)
+	{
+		if (string.IsNullOrWhiteSpace(vereinsnummer))
+		{
+			return string.Empty;
+		}
+
+		return vereinsnamenByNummer.TryGetValue(vereinsnummer, out var vereinsname)
+			? vereinsname
+			: vereinsnummer;
+	}
+
+	private string GetWettkampfname(string wettkampfnummer)
+	{
+		if (string.IsNullOrWhiteSpace(wettkampfnummer))
+		{
+			return string.Empty;
+		}
+
+		return wettkampfnameByNummer.TryGetValue(wettkampfnummer, out var wettkampfname)
+			? wettkampfname
+			: wettkampfnummer;
+	}
+
+	private async Task OnRiegeChangedAsync(Teilnehmer eintrag, ChangeEventArgs e)
+	{
+		var rawValue = e.Value?.ToString();
+		if (string.IsNullOrWhiteSpace(rawValue))
+		{
+			rawValue = "0";
+		}
+
+		if (!int.TryParse(rawValue, out var riege))
+		{
+			loadError = "Riege muss eine ganze Zahl sein.";
+			return;
+		}
+
+		riege = Math.Max(0, riege);
+
+		try
+		{
+			List<Teilnehmer> targetTeilnehmer;
+			if (IsSelected(eintrag))
+			{
+				var targetIds = new HashSet<string>(selectedTeilnehmerIds, StringComparer.OrdinalIgnoreCase)
+				{
+					eintrag.PersonID
+				};
+
+				targetTeilnehmer = teilnehmer
+					.Where(t => targetIds.Contains(t.PersonID))
+					.ToList();
+			}
+			else
+			{
+				targetTeilnehmer = [eintrag];
+			}
+
+			foreach (var target in targetTeilnehmer)
+			{
+				await VeranstaltungsDbService.UpdateTeilnehmerRiege(target.PersonID, riege);
+				target.Riege = riege;
+			}
+
+			SortTeilnehmer();
+			ClearSelection();
+			loadError = null;
+		}
+		catch (Exception ex)
+		{
+			loadError = $"Fehler beim Speichern der Riege: {ex.Message}";
+		}
+	}
+
+	private static string GetGruppenTitel(IGrouping<int, Teilnehmer> gruppe)
+	{
+		var titel = gruppe.Key == 0
+			? "nicht zugeordnet"
+			: $"Riege {gruppe.Key}";
+
+		return $"{titel} ({gruppe.Count()} Teilnehmer)";
+	}
+
+	private static string GetRiegeInputValue(int riege)
+	{
+		return riege == 0 ? string.Empty : riege.ToString();
+	}
+
+	private void ToggleGroup(int riege)
+	{
+		if (collapsedGroups.Contains(riege))
+		{
+			collapsedGroups.Remove(riege);
+		}
+		else
+		{
+			collapsedGroups.Add(riege);
+		}
+	}
+
+	private bool IsGroupExpanded(int riege)
+	{
+		return !collapsedGroups.Contains(riege);
+	}
+
+	private void CollapseAllGroups()
+	{
+		collapsedGroups.Clear();
+
+		foreach (var gruppe in GroupedTeilnehmer)
+		{
+			collapsedGroups.Add(gruppe.Key);
+		}
+	}
+
+	private void SortTeilnehmer()
+	{
+		teilnehmer = teilnehmer
+			.OrderBy(t => t.Riege == 0 ? -1 : t.Riege)
+			.ThenBy(t => t.Startnummer)
+			.ToList();
+	}
+
+	private void OnTeilnehmerRowClick(Teilnehmer eintrag, MouseEventArgs e)
+	{
+		var visibleTeilnehmer = GetVisibleTeilnehmerInOrder();
+		var clickedIndex = visibleTeilnehmer.FindIndex(t => t.PersonID == eintrag.PersonID);
+
+		if (clickedIndex < 0)
+		{
+			return;
+		}
+
+		if (e.ShiftKey && lastActivatedVisibleIndex.HasValue)
+		{
+			if (!e.CtrlKey)
+			{
+				selectedTeilnehmerIds.Clear();
+			}
+
+			var start = Math.Min(lastActivatedVisibleIndex.Value, clickedIndex);
+			var end = Math.Max(lastActivatedVisibleIndex.Value, clickedIndex);
+
+			for (var i = start; i <= end; i++)
+			{
+				selectedTeilnehmerIds.Add(visibleTeilnehmer[i].PersonID);
+			}
+
+			return;
+		}
+
+		if (e.CtrlKey)
+		{
+			if (!selectedTeilnehmerIds.Add(eintrag.PersonID))
+			{
+				selectedTeilnehmerIds.Remove(eintrag.PersonID);
+			}
+
+			lastActivatedVisibleIndex = clickedIndex;
+			return;
+		}
+
+		selectedTeilnehmerIds.Clear();
+		selectedTeilnehmerIds.Add(eintrag.PersonID);
+		lastActivatedVisibleIndex = clickedIndex;
+	}
+
+	private bool IsSelected(Teilnehmer eintrag)
+	{
+		return selectedTeilnehmerIds.Contains(eintrag.PersonID);
+	}
+
+	private List<Teilnehmer> GetVisibleTeilnehmerInOrder()
+	{
+		return GroupedTeilnehmer
+			.Where(g => IsGroupExpanded(g.Key))
+			.SelectMany(g => g)
+			.ToList();
+	}
+
+	private void ClearSelection()
+	{
+		selectedTeilnehmerIds.Clear();
+		lastActivatedVisibleIndex = null;
+	}
+}

@@ -215,6 +215,23 @@ public class VeranstaltungsDbService : IDisposable
         await _currentContext!.SaveChangesAsync();
     }
 
+    public async Task UpdateTeilnehmerRiege(string personId, int riege)
+    {
+        EnsureVeranstaltungOpen();
+
+        var teilnehmer = await _currentContext!.Teilnehmer
+            .FirstOrDefaultAsync(t => t.PersonID == personId);
+
+        if (teilnehmer is null)
+        {
+            throw new InvalidOperationException($"Teilnehmer mit PersonID '{personId}' nicht gefunden.");
+        }
+
+        teilnehmer.Riege = Math.Max(0, riege);
+
+        await _currentContext!.SaveChangesAsync();
+    }
+
     public async Task UpdateTeilnehmer(Teilnehmer updatedTeilnehmer)
     {
         EnsureVeranstaltungOpen();
