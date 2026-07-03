@@ -38,16 +38,21 @@ public class RiegenlaufPdfService
             {
                 container.Page(page =>
                 {
-                    page.Size(PageSizes.A4);
+                    page.Size(PageSizes.A4.Landscape());
                     page.Margin(1.5f, Unit.Centimetre);
                     page.PageColor(Colors.White);
 
                     page.Content().Column(column =>
                     {
-                        foreach (var kreis in geraeteKreise)
+                        for (var index = 0; index < geraeteKreise.Count; index++)
                         {
-                            column.Item().PageBreak();
-                            column.Item().Text(kreis.Name).FontSize(16).Bold();
+                            var kreis = geraeteKreise[index];
+
+                            if (index > 0)
+                                column.Item().PageBreak();
+
+                            var titel = geraeteKreise.Count == 1 ? "Riegenlauf" : kreis.Name;
+                            column.Item().Text(titel).FontSize(16).Bold();
                             column.Item().PaddingTop(0.5f, Unit.Centimetre);
                             column.Item().Table(table =>
                             {
