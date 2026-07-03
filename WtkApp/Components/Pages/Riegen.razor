@@ -37,6 +37,13 @@
 					aria-label="Alle Riegen zuklappen">
 				<img src="@Assets["icons/chevrons-up.svg"]" alt="" aria-hidden="true" class="button-icon" />
 			</button>
+			<button type="button"
+					class="btn btn-info button-icon-only"
+					@onclick="ResetAllRiegenAsync"
+					title="Alle Riegennummern auf 0 setzen"
+					aria-label="Alle Riegennummern auf 0 setzen">
+				<img src="@Assets["icons/broom.svg"]" alt="" aria-hidden="true" class="button-icon" />
+			</button>
 		</div>
 
 		<div class="riegen-table-shell table-responsive" @onclick:stopPropagation="true">
@@ -286,6 +293,31 @@
 		foreach (var gruppe in GroupedTeilnehmer)
 		{
 			collapsedGroups.Add(gruppe.Key);
+		}
+	}
+
+	private async Task ResetAllRiegenAsync()
+	{
+		try
+		{
+			foreach (var eintrag in teilnehmer)
+			{
+				if (eintrag.Riege == 0)
+				{
+					continue;
+				}
+
+				await VeranstaltungsDbService.UpdateTeilnehmerRiege(eintrag.PersonID, 0);
+				eintrag.Riege = 0;
+			}
+
+			SortTeilnehmer();
+			ClearSelection();
+			loadError = null;
+		}
+		catch (Exception ex)
+		{
+			loadError = $"Fehler beim Zurücksetzen der Riegen: {ex.Message}";
 		}
 	}
 
