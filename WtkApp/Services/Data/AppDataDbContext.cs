@@ -13,6 +13,7 @@ public class AppDataDbContext : DbContext
     public DbSet<Wettkampf> Wettkaempfe { get; set; }
     public DbSet<Verein> Vereine { get; set; }
     public DbSet<VeranstaltungsDefinition> VeranstaltungsDefinitionen { get; set; }
+    public DbSet<Disziplin> Disziplinen { get; set; }
 
     public AppDataDbContext(DbContextOptions<AppDataDbContext> options) : base(options) { }
 
@@ -62,6 +63,9 @@ public class AppDataDbContext : DbContext
         modelBuilder.Entity<VeranstaltungsDefinition>()
             .Navigation(v => v.Wettkaempfe)
             .AutoInclude();
+
+        modelBuilder.Entity<Disziplin>()
+            .HasKey(d => d.Id);
 
         modelBuilder.Entity<Wettkampf>()
             .HasKey(w => w.Id);

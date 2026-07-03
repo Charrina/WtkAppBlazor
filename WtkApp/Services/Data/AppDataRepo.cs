@@ -107,6 +107,8 @@ public class AppDataRepo
         else
         {
             // Create new definition
+            var alleDisziplinen = DisziplinenBuilder.BuildAllDisziplinen(veranstaltung.Veranstaltungstyp);
+
             var newDefinition = new VeranstaltungsDefinition
             {
                 Wettkaempfe = MapWettkampfImport(wtkCreateState.WettkampfListe, veranstaltung.Veranstaltungstyp, true),
@@ -114,6 +116,8 @@ public class AppDataRepo
                 KnownNames = [veranstaltung.Veranstaltungstyp]
             };
             _context.VeranstaltungsDefinitionen.Add(newDefinition);
+            var existingIds = _context.Disziplinen.Select(d => d.Id).ToHashSet();
+            _context.Disziplinen.AddRange(alleDisziplinen.Where(d => !existingIds.Contains(d.Id)));
             _context.SaveChanges();
             return newDefinition.Id;
         }
