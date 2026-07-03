@@ -117,16 +117,17 @@ public class RiegenlaufService
 
     public async Task SaveKreiseAsync(List<GeraeteKreis> kreise)
     {
-        var dbPath = _veranstaltungsDbService.CurrentDbPath;
-        if (string.IsNullOrWhiteSpace(dbPath))
+        if (!_veranstaltungsDbService.IsVeranstaltungOpen)
         {
-            throw new InvalidOperationException("Kein Datenbankpfad verfügbar.");
+            throw new InvalidOperationException("Für diese Veranstaltung ist keine Teilnehmer-Datenbank geöffnet.");
         }
 
-        var layoutPath = GetLayoutPath(dbPath);
         var entries = FlattenEntries(kreise);
         var json = JsonSerializer.Serialize(entries, new JsonSerializerOptions { WriteIndented = true });
-        await File.WriteAllTextAsync(layoutPath, json);
+        await _veranstaltungsDbService.SaveVeranstaltungMetadaten(new Dictionary<string, string>
+        {
+            ["Riegenlauf"] = json
+        });
     }
 
     public void SelectKreis(List<GeraeteKreis> kreise, int index)
@@ -381,24 +382,21 @@ public class RiegenlaufService
         }
     }
 
-    private async Task<List<GeraeteKreis>> TryLoadFromFileAsync()
+    private Task<List<GeraeteKreis>> TryLoadFromFileAsync()
     {
-        var dbPath = _veranstaltungsDbService.CurrentDbPath;
-        if (string.IsNullOrWhiteSpace(dbPath))
+        if (!_veranstaltungsDbService.IsVeranstaltungOpen)
         {
-            return [];
+            return Task.FromResult(new List<GeraeteKreis>());
         }
 
-        var layoutPath = GetLayoutPath(dbPath);
-        if (!File.Exists(layoutPath))
+        var metadaten = _veranstaltungsDbService.LoadVeranstaltungMetadaten();
+        if (!metadaten.TryGetValue("Riegenlauf", out var json) || string.IsNullOrWhiteSpace(json))
         {
-            return [];
+            return Task.FromResult(new List<GeraeteKreis>());
         }
 
-        var json = await File.ReadAllTextAsync(layoutPath);
         var entries = JsonSerializer.Deserialize<List<RiegenlaufEintrag>>(json) ?? [];
-
-        return BuildKreiseFromEntries(entries);
+        return Task.FromResult(BuildKreiseFromEntries(entries));
     }
 
     private static List<RiegenlaufEintrag> FlattenEntries(List<GeraeteKreis> kreise)
@@ -491,8 +489,4 @@ public class RiegenlaufService
         return result;
     }
 
-    private static string GetLayoutPath(string dbPath)
-    {
-        return $"{dbPath}.riegenlauf.json";
-    }
 }
