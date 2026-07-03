@@ -4,6 +4,8 @@
 @using WtkApp.Models.Dto
 @inject WtkApp.Services.VeranstaltungsService VeranstaltungsService
 @inject WtkApp.Services.RiegenlaufService RiegenlaufService
+@inject WtkApp.Services.RiegenlaufPdfService RiegenlaufPdfService
+@inject IJSRuntime JS
 
 <PageTitle>Riegenlauf - @(veranstaltung?.Name ?? "---")</PageTitle>
 
@@ -40,6 +42,7 @@ else
                 </div>
                 <button type="button" class="btn btn-primary" @onclick="ErstellenAsync">Erstellen</button>
                 <button type="button" class="btn btn-success" @onclick="SpeichernAsync" disabled="@(geraeteKreise.Count == 0)">Speichern</button>
+                <button type="button" class="btn btn-secondary" @onclick="DruckenAsync" disabled="@(geraeteKreise.Count == 0)">Drucken</button>
                 @if (!string.IsNullOrWhiteSpace(pageInfo))
                 {
                     <div class="small text-body-secondary">@pageInfo</div>
@@ -251,5 +254,18 @@ else
     {
         RiegenlaufService.DeleteSelectedRiege(geraeteKreise);
         await Task.CompletedTask;
+    }
+
+    private async Task DruckenAsync()
+    {
+        try
+        {
+            var pdfUrl = RiegenlaufPdfService.SaveAndGetPdfUrl(geraeteKreise);
+            await JS.InvokeVoidAsync("window.open", pdfUrl, "_blank");
+        }
+        catch (Exception ex)
+        {
+            loadError = $"Fehler beim Drucken: {ex.Message}";
+        }
     }
 }

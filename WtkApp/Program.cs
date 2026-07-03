@@ -23,6 +23,7 @@ builder.Services.AddDbContextFactory<WtkApp.Services.Data.AppDataDbContext>(opti
     options.UseSqlite($"Data Source={dbPath}"));
 builder.Services.AddScoped<WtkApp.Services.Data.AppDataRepo>();
 builder.Services.AddScoped<WtkApp.Services.RiegenlaufService>();
+builder.Services.AddScoped<WtkApp.Services.RiegenlaufPdfService>();
 
 builder.Services.AddSingleton<WtkApp.Services.VeranstaltungsService>();
 
