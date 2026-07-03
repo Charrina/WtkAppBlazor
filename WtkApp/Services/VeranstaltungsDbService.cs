@@ -240,6 +240,30 @@ public class VeranstaltungsDbService : IDisposable
         await _currentContext!.SaveChangesAsync();
     }
 
+    public async Task AddTeilnehmer(Teilnehmer newTeilnehmer)
+    {
+        EnsureVeranstaltungOpen();
+
+        if (string.IsNullOrWhiteSpace(newTeilnehmer.PersonID))
+        {
+            newTeilnehmer.PersonID = Guid.NewGuid().ToString("N");
+        }
+
+        if (await _currentContext!.Teilnehmer.AnyAsync(t => t.PersonID == newTeilnehmer.PersonID))
+        {
+            throw new InvalidOperationException($"Teilnehmer mit PersonID '{newTeilnehmer.PersonID}' existiert bereits.");
+        }
+
+        var nextStartnummer = await _currentContext.Teilnehmer
+            .Select(t => (int?)t.Startnummer)
+            .MaxAsync() ?? 0;
+
+        newTeilnehmer.Startnummer = nextStartnummer + 1;
+
+        _currentContext!.Teilnehmer.Add(newTeilnehmer);
+        await _currentContext!.SaveChangesAsync();
+    }
+
     /// <summary>
     /// Speichert Veranstaltungsdaten (Metadaten + Teilnehmer)
     /// </summary>

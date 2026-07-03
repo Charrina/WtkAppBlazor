@@ -29,18 +29,23 @@ else if (teilnehmer.Count == 0)
 else
 {
     <div class="row g-2 mb-3">
-        <div class="col-12 col-md-8">
+        <div class="col-12 col-md-6">
             <input type="search" class="form-control" placeholder="Suche (text, #startnummer, ak, fehlt)" @bind="searchTerm"
                    @bind:event="oninput" />
         </div>
         <div class="col-12 col-md-4">
             <select class="form-select" @bind="selectedVerein">
                 <option value="">Alle aktiven Vereine</option>
-                @foreach (var verein in ActiveVereine)
+                @foreach (var verein in ActiveVereinOptions)
                 {
-                    <option value="@verein">@verein</option>
+                    <option value="@verein.Vereinsnummer">@verein.Vereinsname</option>
                 }
             </select>
+        </div>
+        <div class="col-12 col-md-auto d-flex justify-content-md-end">
+            <button type="button" class="btn btn-success button-icon-only" @onclick="OpenNewModal" title="Neuen Teilnehmer anlegen" aria-label="Neuen Teilnehmer anlegen">
+                <img src="@Assets["icons/user-plus.svg"]" alt="" aria-hidden="true" class="button-icon" />
+            </button>
         </div>
     </div>
 
@@ -97,7 +102,7 @@ else
         <div class="modal-dialog modal-lg modal-dialog-scrollable" @onclick:stopPropagation="true">
             <div class="modal-content">
                 <div class="modal-header">
-                    <h5 class="modal-title">Teilnehmer bearbeiten</h5>
+                    <h5 class="modal-title">@(isNewTeilnehmer ? "Neuen Teilnehmer anlegen" : "Teilnehmer bearbeiten")</h5>
                     <button type="button" class="btn-close" aria-label="Close" @onclick="CloseEditModal"></button>
                 </div>
                 <div class="modal-body">
@@ -111,7 +116,7 @@ else
                             <div class="row g-2 align-items-center">
                                 <label class="col-5 col-form-label">PersonID</label>
                                 <div class="col-7">
-                                    <input class="form-control" value="@editTeilnehmer.PersonID" readonly />
+                                    <input class="form-control" value="@editTeilnehmer.PersonID" readonly placeholder="autogeneriert" />
                                 </div>
                             </div>
                         </div>
@@ -151,9 +156,9 @@ else
                         </div>
                         <div class="col-12 col-lg-6">
                             <div class="row g-2 align-items-center">
-                                <label class="col-5 col-form-label">Geburt</label>
+                                <label class="col-5 col-form-label">Jahrgang</label>
                                 <div class="col-7">
-                                    <input class="form-control" @bind="editTeilnehmer.Geburt" />
+                                    <input type="number" class="form-control" @bind="editTeilnehmer.Geburt" inputmode="numeric" />
                                 </div>
                             </div>
                         </div>
@@ -171,6 +176,7 @@ else
                                 <label class="col-5 col-form-label">Vereinsnummer</label>
                                 <div class="col-7">
                                     <select class="form-select" @bind="editTeilnehmer.Vereinsnummer">
+                                        <option value="">Bitte wählen</option>
                                         @foreach (var verein in ActiveVereinOptions)
                                         {
                                             <option value="@verein.Vereinsnummer">@verein.Vereinsname</option>
@@ -208,7 +214,15 @@ else
                 </div>
                 <div class="modal-footer">
                     <button type="button" class="btn btn-secondary" @onclick="CloseEditModal">Abbrechen</button>
-                    <button type="button" class="btn btn-primary" @onclick="SaveEditModalAsync">Speichern</button>
+                    @if (isNewTeilnehmer)
+                    {
+                        <button type="button" class="btn btn-primary" @onclick="SaveEditModalAsync">Anlegen</button>
+                        <button type="button" class="btn btn-primary" @onclick="SaveAndCreateNextAsync">Anlegen und neu</button>
+                    }
+                    else
+                    {
+                        <button type="button" class="btn btn-primary" @onclick="SaveEditModalAsync">Speichern</button>
+                    }
                 </div>
             </div>
         </div>
@@ -227,6 +241,24 @@ else
         z-index: 2;
         background-color: var(--bs-body-bg);
     }
+
+    .button-icon {
+        width: 1rem;
+        height: 1rem;
+        display: inline-block;
+        vertical-align: middle;
+        filter: brightness(0) invert(1);
+    }
+
+    .button-icon-only {
+        width: 2.5rem;
+        height: 2.5rem;
+        padding: 0;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        line-height: 0;
+    }
 </style>
 
 @code {
@@ -240,17 +272,12 @@ else
     private bool showEditModal;
     private WtkApp.Models.Teilnehmer? editTeilnehmer;
     private string? editError;
+    private bool isNewTeilnehmer;
     private List<VereinOption> activeVereinOptions = [];
     private List<VereinOption> otherVereinOptions = [];
 
     private IEnumerable<VereinOption> ActiveVereinOptions => activeVereinOptions;
     private IEnumerable<VereinOption> OtherVereinOptions => otherVereinOptions;
-
-    private IEnumerable<string> ActiveVereine => teilnehmer
-        .Select(t => GetVereinsname(t.Vereinsnummer))
-        .Where(name => !string.IsNullOrWhiteSpace(name))
-        .Distinct(StringComparer.OrdinalIgnoreCase)
-        .OrderBy(name => name);
 
     private IEnumerable<WtkApp.Models.Teilnehmer> FilteredTeilnehmer
     {
@@ -260,7 +287,7 @@ else
 
             if (!string.IsNullOrWhiteSpace(selectedVerein))
             {
-                query = query.Where(t => string.Equals(GetVereinsname(t.Vereinsnummer), selectedVerein, StringComparison.OrdinalIgnoreCase));
+                query = query.Where(t => string.Equals(t.Vereinsnummer, selectedVerein, StringComparison.OrdinalIgnoreCase));
             }
 
             if (string.IsNullOrWhiteSpace(searchTerm))
@@ -364,6 +391,8 @@ else
     private void OpenEditModal(WtkApp.Models.Teilnehmer eintrag)
     {
         editTeilnehmer = CloneTeilnehmer(eintrag);
+        editTeilnehmer.Geburt = editTeilnehmer.GetJahrgang();
+        isNewTeilnehmer = false;
 
         // Falls Vereinsnummer nicht in der Liste ist, als zusätzliche Option anbieten.
         if (editTeilnehmer is not null
@@ -378,14 +407,33 @@ else
         showEditModal = true;
     }
 
+    private void OpenNewModal()
+    {
+        editTeilnehmer = CreateNewTeilnehmerTemplate();
+        isNewTeilnehmer = true;
+        editError = null;
+        showEditModal = true;
+    }
+
     private void CloseEditModal()
     {
         showEditModal = false;
         editTeilnehmer = null;
         editError = null;
+        isNewTeilnehmer = false;
     }
 
     private async Task SaveEditModalAsync()
+    {
+        await SaveEditModalAsync(false);
+    }
+
+    private async Task SaveAndCreateNextAsync()
+    {
+        await SaveEditModalAsync(true);
+    }
+
+    private async Task SaveEditModalAsync(bool createNext)
     {
         if (editTeilnehmer is null)
         {
@@ -394,25 +442,47 @@ else
 
         try
         {
-            await VeranstaltungsDbService.UpdateTeilnehmer(editTeilnehmer);
+            editTeilnehmer.Geburt = NormalizeGeburtFromJahrgang(editTeilnehmer.Geburt);
 
-            var target = teilnehmer.FirstOrDefault(t => t.PersonID == editTeilnehmer.PersonID);
-            if (target is not null)
+            if (isNewTeilnehmer)
             {
-                target.Startnummer = editTeilnehmer.Startnummer;
-                target.Wettkampfnummer = editTeilnehmer.Wettkampfnummer;
-                target.Name = editTeilnehmer.Name;
-                target.Vorname = editTeilnehmer.Vorname;
-                target.Geburt = editTeilnehmer.Geburt;
-                target.Geschlecht = editTeilnehmer.Geschlecht;
-                target.Vereinsnummer = editTeilnehmer.Vereinsnummer;
-                target.IstAK = editTeilnehmer.IstAK;
-                target.Fehlt = editTeilnehmer.Fehlt;
+                await VeranstaltungsDbService.AddTeilnehmer(editTeilnehmer);
+                teilnehmer.Add(CloneTeilnehmer(editTeilnehmer));
+            }
+            else
+            {
+                await VeranstaltungsDbService.UpdateTeilnehmer(editTeilnehmer);
+
+                var target = teilnehmer.FirstOrDefault(t => t.PersonID == editTeilnehmer.PersonID);
+                if (target is not null)
+                {
+                    target.Startnummer = editTeilnehmer.Startnummer;
+                    target.Wettkampfnummer = editTeilnehmer.Wettkampfnummer;
+                    target.Name = editTeilnehmer.Name;
+                    target.Vorname = editTeilnehmer.Vorname;
+                    target.Geburt = editTeilnehmer.Geburt;
+                    target.Geschlecht = editTeilnehmer.Geschlecht;
+                    target.Vereinsnummer = editTeilnehmer.Vereinsnummer;
+                    target.IstAK = editTeilnehmer.IstAK;
+                    target.Fehlt = editTeilnehmer.Fehlt;
+                }
             }
 
             teilnehmer = teilnehmer.OrderBy(t => t.Startnummer).ToList();
+            await ReloadParticipantLookupsAsync();
             loadError = null;
-            CloseEditModal();
+
+            if (createNext && isNewTeilnehmer)
+            {
+                editTeilnehmer = CreateNewTeilnehmerTemplate();
+                isNewTeilnehmer = true;
+                editError = null;
+                showEditModal = true;
+            }
+            else
+            {
+                CloseEditModal();
+            }
         }
         catch (Exception ex)
         {
@@ -435,6 +505,22 @@ else
             IstAK = source.IstAK,
             Fehlt = source.Fehlt
         };
+    }
+
+    private static string NormalizeGeburtFromJahrgang(string? jahrgang)
+    {
+        if (string.IsNullOrWhiteSpace(jahrgang))
+        {
+            return string.Empty;
+        }
+
+        var trimmed = jahrgang.Trim();
+        if (int.TryParse(trimmed, out var jahr) && jahr >= 1000 && jahr <= 9999)
+        {
+            return $"01.01.{jahr}";
+        }
+
+        return trimmed;
     }
 
     private async Task BuildVereinOptionsAsync()
@@ -464,6 +550,45 @@ else
             .Select(v => new VereinOption(v.Vereinsnummer, DisplayVerein(v)))
             .OrderBy(v => v.Vereinsname, StringComparer.OrdinalIgnoreCase)
             .ToList();
+    }
+
+    private WtkApp.Models.Teilnehmer CreateNewTeilnehmerTemplate()
+    {
+        return new WtkApp.Models.Teilnehmer
+        {
+            Startnummer = 0,
+            PersonID = string.Empty,
+            Name = string.Empty,
+            Vorname = string.Empty,
+            Geburt = string.Empty,
+            Geschlecht = string.Empty,
+            Vereinsnummer = selectedVerein,
+            IstAK = false,
+            Fehlt = false,
+            Wettkampfnummer = string.Empty
+        };
+    }
+
+    private async Task ReloadParticipantLookupsAsync()
+    {
+        var vereinsnummern = teilnehmer
+            .Select(t => t.Vereinsnummer)
+            .Where(v => !string.IsNullOrWhiteSpace(v))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+        if (vereinsnummern.Count > 0)
+        {
+            vereinsnamenByNummer = (await AppDataRepo.GetVereine(vereinsnummern))
+                .Where(v => !string.IsNullOrWhiteSpace(v.Vereinsnummer))
+                .ToDictionary(v => v.Vereinsnummer, v => v.Vereinskurzname, StringComparer.OrdinalIgnoreCase);
+        }
+        else
+        {
+            vereinsnamenByNummer = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        }
+
+        await BuildVereinOptionsAsync();
     }
 
     private static string DisplayVerein(Verein verein)
