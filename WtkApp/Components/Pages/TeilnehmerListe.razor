@@ -5,6 +5,7 @@
 @inject WtkApp.Services.Data.AppDataRepo AppDataRepo
 @inject WtkApp.Services.VeranstaltungsService VeranstaltungsService
 @inject WtkApp.Services.VeranstaltungsDbService VeranstaltungsDbService
+@inject IJSRuntime JSRuntime
 
 <PageTitle>Teilnehmer - @(veranstaltung?.Name ?? "---")</PageTitle>
 
@@ -67,7 +68,7 @@ else
             <tbody>
                 @foreach (var eintrag in FilteredTeilnehmer)
                 {
-                    <tr @ondblclick="() => OpenEditModal(eintrag)" style="cursor: pointer;" title="Doppelklick zum Bearbeiten">
+                    <tr @ondblclick="() => OpenEditModal(eintrag)" class="@(eintrag.Fehlt ? "teilnehmer-fehlt" : null)" style="cursor: pointer;" title="Doppelklick zum Bearbeiten">
                         <td>@eintrag.Startnummer</td>
                         <td>@eintrag.Name</td>
                         <td>@eintrag.Vorname</td>
@@ -213,16 +214,26 @@ else
                     </div>
                 </div>
                 <div class="modal-footer">
-                    <button type="button" class="btn btn-secondary" @onclick="CloseEditModal">Abbrechen</button>
-                    @if (isNewTeilnehmer)
-                    {
-                        <button type="button" class="btn btn-primary" @onclick="SaveEditModalAsync">Anlegen</button>
-                        <button type="button" class="btn btn-primary" @onclick="SaveAndCreateNextAsync">Anlegen und neu</button>
-                    }
-                    else
-                    {
-                        <button type="button" class="btn btn-primary" @onclick="SaveEditModalAsync">Speichern</button>
-                    }
+                    <div class="d-flex w-100 justify-content-between align-items-center">
+                        <div>
+                            @if (!isNewTeilnehmer)
+                            {
+                                <button type="button" class="btn btn-danger" @onclick="DeleteTeilnehmerAsync">Löschen</button>
+                            }
+                        </div>
+                        <div class="d-flex gap-2 ms-auto">
+                            <button type="button" class="btn btn-secondary" @onclick="CloseEditModal">Abbrechen</button>
+                            @if (isNewTeilnehmer)
+                            {
+                                <button type="button" class="btn btn-primary" @onclick="SaveEditModalAsync">Anlegen</button>
+                                <button type="button" class="btn btn-primary" @onclick="SaveAndCreateNextAsync">Anlegen und neu</button>
+                            }
+                            else
+                            {
+                                <button type="button" class="btn btn-primary" @onclick="SaveEditModalAsync">Speichern</button>
+                            }
+                        </div>
+                    </div>
                 </div>
             </div>
         </div>
@@ -258,6 +269,18 @@ else
         align-items: center;
         justify-content: center;
         line-height: 0;
+    }
+
+    .teilnehmer-fehlt td {
+        opacity: 0.65;
+        background-image: linear-gradient(
+            to bottom,
+            transparent calc(50% - 1px),
+            rgba(0, 0, 0, 0.55) calc(50% - 1px),
+            rgba(0, 0, 0, 0.55) calc(50% + 1px),
+            transparent calc(50% + 1px)
+        );
+        background-repeat: no-repeat;
     }
 </style>
 
@@ -431,6 +454,35 @@ else
     private async Task SaveAndCreateNextAsync()
     {
         await SaveEditModalAsync(true);
+    }
+
+    private async Task DeleteTeilnehmerAsync()
+    {
+        if (editTeilnehmer is null || isNewTeilnehmer)
+        {
+            return;
+        }
+
+        var displayName = string.Join(' ', new[] { editTeilnehmer.Vorname, editTeilnehmer.Name }.Where(x => !string.IsNullOrWhiteSpace(x)));
+        var confirmed = await JSRuntime.InvokeAsync<bool>("confirm", $"Teilnehmer {displayName} wirklich löschen?");
+        if (!confirmed)
+        {
+            return;
+        }
+
+        try
+        {
+            await VeranstaltungsDbService.DeleteTeilnehmer(editTeilnehmer.PersonID);
+            teilnehmer.RemoveAll(t => t.PersonID == editTeilnehmer.PersonID);
+            teilnehmer = teilnehmer.OrderBy(t => t.Startnummer).ToList();
+            await ReloadParticipantLookupsAsync();
+            loadError = null;
+            CloseEditModal();
+        }
+        catch (Exception ex)
+        {
+            editError = $"Fehler beim Löschen: {ex.Message}";
+        }
     }
 
     private async Task SaveEditModalAsync(bool createNext)

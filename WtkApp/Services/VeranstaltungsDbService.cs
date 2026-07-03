@@ -240,6 +240,22 @@ public class VeranstaltungsDbService : IDisposable
         await _currentContext!.SaveChangesAsync();
     }
 
+    public async Task DeleteTeilnehmer(string personId)
+    {
+        EnsureVeranstaltungOpen();
+
+        var teilnehmer = await _currentContext!.Teilnehmer
+            .FirstOrDefaultAsync(t => t.PersonID == personId);
+
+        if (teilnehmer is null)
+        {
+            throw new InvalidOperationException($"Teilnehmer mit PersonID '{personId}' nicht gefunden.");
+        }
+
+        _currentContext!.Teilnehmer.Remove(teilnehmer);
+        await _currentContext!.SaveChangesAsync();
+    }
+
     public async Task AddTeilnehmer(Teilnehmer newTeilnehmer)
     {
         EnsureVeranstaltungOpen();
