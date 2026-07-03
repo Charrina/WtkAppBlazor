@@ -32,6 +32,18 @@ public class VeranstaltungsDbService : IDisposable
     /// </summary>
     public bool IsVeranstaltungOpen => _currentContext != null;
 
+
+    /// <summary>
+    /// Speichert alle Änderungen in der aktuellen Veranstaltungs-Datenbank
+    /// </summary>
+    public async Task SaveChangesAsync()
+    {
+        if (_currentContext != null)
+        {
+            await _currentContext.SaveChangesAsync();
+        }
+    }
+
     /// <summary>
     /// Erstellt eine neue Veranstaltungs-Datenbank-Datei und speichert Veranstaltungsdaten
     /// </summary>
@@ -331,4 +343,5 @@ public class VeranstaltungsDbService : IDisposable
         }
         GC.SuppressFinalize(this);
     }
+
 }

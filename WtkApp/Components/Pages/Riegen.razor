@@ -5,6 +5,7 @@
 @inject WtkApp.Services.Data.AppDataRepo AppDataRepo
 @inject WtkApp.Services.VeranstaltungsService VeranstaltungsService
 @inject WtkApp.Services.VeranstaltungsDbService VeranstaltungsDbService
+@inject WtkApp.Services.AutoRiegenEinteilung AutoRiegenEinteilungService
 
 <PageTitle>Riegen - @(veranstaltung?.Name ?? "---")</PageTitle>
 
@@ -36,6 +37,13 @@
 					title="Alle Riegen zuklappen"
 					aria-label="Alle Riegen zuklappen">
 				<img src="@Assets["icons/chevrons-up.svg"]" alt="" aria-hidden="true" class="button-icon" />
+			</button>
+			<button type="button"
+					class="btn btn-info button-icon-only"
+					@onclick="AutoAssignRiegenAsync"
+					title="Automatische Riegeneinteilung"
+					aria-label="Automatische Riegeneinteilung">
+				<img src="@Assets["icons/aperture.svg"]" alt="" aria-hidden="true" class="button-icon" />
 			</button>
 			<button type="button"
 					class="btn btn-info button-icon-only"
@@ -318,6 +326,21 @@
 		catch (Exception ex)
 		{
 			loadError = $"Fehler beim Zurücksetzen der Riegen: {ex.Message}";
+		}
+	}
+
+	private async Task AutoAssignRiegenAsync()
+	{
+		try
+		{
+			await AutoRiegenEinteilungService.Riegeneinteilung(teilnehmer);
+			SortTeilnehmer();
+			ClearSelection();
+			loadError = null;
+		}
+		catch (Exception ex)
+		{
+			loadError = $"Fehler bei der automatischen Riegeneinteilung: {ex.Message}";
 		}
 	}
 
