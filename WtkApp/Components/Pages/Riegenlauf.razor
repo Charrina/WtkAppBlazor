@@ -1,0 +1,255 @@
+@page "/riegenlauf"
+@rendermode InteractiveServer
+@layout MainLayout
+@using WtkApp.Models.Dto
+@inject WtkApp.Services.VeranstaltungsService VeranstaltungsService
+@inject WtkApp.Services.RiegenlaufService RiegenlaufService
+
+<PageTitle>Riegenlauf - @(veranstaltung?.Name ?? "---")</PageTitle>
+
+<h1>Riegenlauf</h1>
+
+@if (isLoading)
+{
+    <p>Lade Riegenlauf...</p>
+}
+else if (!string.IsNullOrWhiteSpace(loadError))
+{
+    <div class="alert alert-danger">@loadError</div>
+}
+else if (veranstaltung is null)
+{
+    <div class="alert alert-warning">Die Veranstaltung wurde nicht gefunden.</div>
+}
+else
+{
+    <div class="riegenlauf-grid">
+        <aside class="riegenlauf-sidebar card">
+            <div class="card-body d-flex flex-column gap-3">
+                <div>
+                    <div class="text-body-secondary small">Teilnehmeranzahl</div>
+                    <div class="fs-5 fw-semibold">@teilnehmeranzahl</div>
+                </div>
+                <div>
+                    <div class="text-body-secondary small">Riegenanzahl</div>
+                    <div class="fs-5 fw-semibold">@riegenanzahl</div>
+                </div>
+                <div>
+                    <label class="form-label" for="anzahlKreise">Gerätekreise</label>
+                    <input id="anzahlKreise" class="form-control" type="number" min="1" @bind="anzahlGeraeteKreise" />
+                </div>
+                <button type="button" class="btn btn-primary" @onclick="ErstellenAsync">Erstellen</button>
+                <button type="button" class="btn btn-success" @onclick="SpeichernAsync" disabled="@(geraeteKreise.Count == 0)">Speichern</button>
+                @if (!string.IsNullOrWhiteSpace(pageInfo))
+                {
+                    <div class="small text-body-secondary">@pageInfo</div>
+                }
+            </div>
+        </aside>
+
+        <section class="riegenlauf-main card">
+            <div class="card-body">
+                @if (geraeteKreise.Count == 0)
+                {
+                    <div class="alert alert-info mb-0">Noch kein Riegenlauf erstellt. Bitte Gerätekreise wählen und auf Erstellen klicken.</div>
+                }
+                else
+                {
+                    <div class="kreis-tabs" role="tablist" aria-label="Gerätekreise">
+                        @for (var i = 0; i < geraeteKreise.Count; i++)
+                        {
+                            var index = i;
+                            var kreis = geraeteKreise[i];
+                            <button type="button"
+                                    class="kreis-tab @(kreis.IsSelected ? "active" : null)"
+                                    @onclick="() => SelectKreis(index)">
+                                @kreis.Name
+                            </button>
+                        }
+                    </div>
+
+                    @if (selectedKreis is not null)
+                    {
+                        <div class="riegenlauf-table-wrap" @ondragover:preventDefault="true">
+                            <table class="table table-bordered align-middle riegenlauf-table">
+                                <thead>
+                                    <tr>
+                                        <th class="durchgang-col">Durchgang</th>
+                                        @for (var i = 0; i < selectedKreis.Disziplinen.Count; i++)
+                                        {
+                                            var disziplinIndex = i;
+                                            <th draggable="true"
+                                                @ondragstart="e => OnDisziplinDragStart(disziplinIndex, e)"
+                                                @ondragover:preventDefault="true"
+                                                @ondrop="e => OnDisziplinDrop(disziplinIndex, e)">
+                                                @selectedKreis.Disziplinen[i]
+                                            </th>
+                                        }
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    @for (var rowIndex = 0; rowIndex < selectedKreis.MatrixZeilen.Count; rowIndex++)
+                                    {
+                                        var zeile = selectedKreis.MatrixZeilen[rowIndex];
+                                        <tr>
+                                            <th scope="row">@zeile.Durchgang</th>
+                                            @for (var colIndex = 0; colIndex < zeile.RiegenZellen.Count; colIndex++)
+                                            {
+                                                var zelle = zeile.RiegenZellen[colIndex];
+                                                <td @ondragover:preventDefault="true"
+                                                    @ondrop="e => OnRiegeDrop(zelle, e)">
+                                                    @foreach (var riege in zelle.RiegenNummern)
+                                                    {
+                                                        <button type="button"
+                                                                class="riege-pill @(riege.IsSelected ? "selected" : null)"
+                                                                draggable="true"
+                                                                @ondragstart="e => OnRiegeDragStart(riege.Nummer, zelle, e)"
+                                                                @onclick="() => ToggleRiegeSelection(riege)">
+                                                            @riege.Nummer
+                                                        </button>
+                                                    }
+                                                </td>
+                                            }
+                                        </tr>
+                                    }
+                                </tbody>
+                            </table>
+                        </div>
+
+                        <button type="button" class="btn btn-outline-danger btn-sm" @onclick="DeleteSelectedRiegeAsync">
+                            Selektierte Riege löschen
+                        </button>
+                    }
+                }
+            </div>
+        </section>
+    </div>
+}
+
+@code {
+    private WtkApp.Models.Veranstaltung? veranstaltung;
+    private List<GeraeteKreis> geraeteKreise = [];
+    private GeraeteKreis? selectedKreis;
+    private List<string> verwendeteRiegennummern = [];
+    private List<string> verwendeteDisziplinen = [];
+    private int teilnehmeranzahl;
+    private int riegenanzahl;
+    private int anzahlGeraeteKreise = 1;
+    private string pageInfo = string.Empty;
+    private bool isLoading = true;
+    private string? loadError;
+    private int? draggedDisziplinIndex;
+    private string? draggedRiegeNummer;
+    private RiegenlaufZelle? draggedRiegeFrom;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        isLoading = true;
+        loadError = null;
+
+        try
+        {
+            veranstaltung = VeranstaltungsService.CurrentVeranstaltung;
+            if (veranstaltung is null)
+            {
+                loadError = "Es ist keine Veranstaltung geladen. Bitte zuerst eine Veranstaltung in der Übersicht öffnen.";
+                return;
+            }
+
+            var state = await RiegenlaufService.LoadStateAsync();
+            teilnehmeranzahl = state.Teilnehmeranzahl;
+            riegenanzahl = state.Riegenanzahl;
+            anzahlGeraeteKreise = Math.Max(1, state.AnzahlGeraeteKreise);
+            pageInfo = state.PageInfo;
+            verwendeteRiegennummern = state.VerwendeteRiegennummern;
+            verwendeteDisziplinen = state.VerwendeteDisziplinen;
+            geraeteKreise = state.GeraeteKreise;
+            selectedKreis = geraeteKreise.FirstOrDefault(k => k.IsSelected) ?? geraeteKreise.FirstOrDefault();
+        }
+        catch (Exception ex)
+        {
+            loadError = $"Fehler beim Laden der Riegenlauf-Daten: {ex.Message}";
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private Task ErstellenAsync()
+    {
+        anzahlGeraeteKreise = Math.Max(1, anzahlGeraeteKreise);
+        geraeteKreise = RiegenlaufService.CreateKreise(anzahlGeraeteKreise, verwendeteRiegennummern, verwendeteDisziplinen);
+        selectedKreis = geraeteKreise.FirstOrDefault();
+        loadError = null;
+        return Task.CompletedTask;
+    }
+
+    private async Task SpeichernAsync()
+    {
+        try
+        {
+            await RiegenlaufService.SaveKreiseAsync(geraeteKreise);
+            loadError = null;
+            pageInfo = "Riegenlauf gespeichert.";
+        }
+        catch (Exception ex)
+        {
+            loadError = $"Fehler beim Speichern: {ex.Message}";
+        }
+    }
+
+    private void SelectKreis(int index)
+    {
+        RiegenlaufService.SelectKreis(geraeteKreise, index);
+        selectedKreis = geraeteKreise.ElementAtOrDefault(index);
+    }
+
+    private void OnDisziplinDragStart(int disziplinIndex, DragEventArgs _)
+    {
+        draggedDisziplinIndex = disziplinIndex;
+    }
+
+    private Task OnDisziplinDrop(int targetIndex, DragEventArgs _)
+    {
+        if (draggedDisziplinIndex is null)
+        {
+            return Task.CompletedTask;
+        }
+
+        RiegenlaufService.MoveDisziplin(geraeteKreise, draggedDisziplinIndex.Value, targetIndex, updateMatrix: true);
+        draggedDisziplinIndex = null;
+        selectedKreis = geraeteKreise.FirstOrDefault(k => k.IsSelected) ?? selectedKreis;
+        return Task.CompletedTask;
+    }
+
+    private void OnRiegeDragStart(string nummer, RiegenlaufZelle fromZelle, DragEventArgs _)
+    {
+        draggedRiegeNummer = nummer;
+        draggedRiegeFrom = fromZelle;
+    }
+
+    private Task OnRiegeDrop(RiegenlaufZelle targetZelle, DragEventArgs _)
+    {
+        if (draggedRiegeFrom is null || string.IsNullOrWhiteSpace(draggedRiegeNummer))
+        {
+            return Task.CompletedTask;
+        }
+
+        RiegenlaufService.MoveRiege(draggedRiegeFrom, targetZelle, draggedRiegeNummer);
+        draggedRiegeFrom = null;
+        draggedRiegeNummer = null;
+        return Task.CompletedTask;
+    }
+
+    private void ToggleRiegeSelection(RiegenNummerItem riege)
+    {
+        RiegenlaufService.ToggleSelection(geraeteKreise, riege);
+    }
+
+    private async Task DeleteSelectedRiegeAsync()
+    {
+        RiegenlaufService.DeleteSelectedRiege(geraeteKreise);
+        await Task.CompletedTask;
+    }
+}
