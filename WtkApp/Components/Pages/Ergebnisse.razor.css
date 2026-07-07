@@ -1,0 +1,7 @@
+.ergebnis-cell-disabled {
+    background-color: #4a4a4a !important;
+}
+
+.ergebnis-input {
+    min-width: 6rem;
+}

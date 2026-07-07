@@ -309,6 +309,81 @@ public class VeranstaltungsDbService : IDisposable
         await _currentContext!.SaveChangesAsync();
     }
 
+    public Dictionary<string, string> LoadErgebnisse()
+    {
+        EnsureVeranstaltungOpen();
+
+        return _currentContext!.Ergebnisse
+            .AsNoTracking()
+            .Where(e => !string.IsNullOrWhiteSpace(e.PersonId) && !string.IsNullOrWhiteSpace(e.Disziplin))
+            .ToDictionary(
+                e => BuildErgebnisKey(e.PersonId, e.Disziplin),
+                e => e.Wert,
+                StringComparer.OrdinalIgnoreCase);
+    }
+
+    public Dictionary<string, string> LoadErgebnisseByPersonIds(IReadOnlyCollection<string> personIds)
+    {
+        EnsureVeranstaltungOpen();
+
+        if (personIds.Count == 0)
+        {
+            return new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        }
+
+        return _currentContext!.Ergebnisse
+            .AsNoTracking()
+            .Where(e => personIds.Contains(e.PersonId)
+                        && !string.IsNullOrWhiteSpace(e.PersonId)
+                        && !string.IsNullOrWhiteSpace(e.Disziplin))
+            .ToDictionary(
+                e => BuildErgebnisKey(e.PersonId, e.Disziplin),
+                e => e.Wert,
+                StringComparer.OrdinalIgnoreCase);
+    }
+
+    public async Task SaveErgebnisAsync(string personId, string disziplin, string? wert)
+    {
+        EnsureVeranstaltungOpen();
+
+        if (string.IsNullOrWhiteSpace(personId) || string.IsNullOrWhiteSpace(disziplin))
+        {
+            return;
+        }
+
+        var normalizedValue = wert?.Trim() ?? string.Empty;
+
+        var existing = await _currentContext!.Ergebnisse
+            .FirstOrDefaultAsync(e => e.PersonId == personId && e.Disziplin == disziplin);
+
+        if (string.IsNullOrWhiteSpace(normalizedValue))
+        {
+            if (existing is not null)
+            {
+                _currentContext.Ergebnisse.Remove(existing);
+                await _currentContext.SaveChangesAsync();
+            }
+
+            return;
+        }
+
+        if (existing is null)
+        {
+            _currentContext.Ergebnisse.Add(new Ergebnis
+            {
+                PersonId = personId,
+                Disziplin = disziplin,
+                Wert = normalizedValue
+            });
+        }
+        else
+        {
+            existing.Wert = normalizedValue;
+        }
+
+        await _currentContext.SaveChangesAsync();
+    }
+
     /// <summary>
     /// Speichert Veranstaltungsdaten (Metadaten + Teilnehmer)
     /// </summary>
@@ -329,6 +404,11 @@ public class VeranstaltungsDbService : IDisposable
         {
             throw new InvalidOperationException("Keine Veranstaltung geöffnet. Rufen Sie zuerst OpenVeranstaltung() auf.");
         }
+    }
+
+    private static string BuildErgebnisKey(string personId, string disziplin)
+    {
+        return $"{personId}::{disziplin}";
     }
 
     /// <summary>

@@ -94,7 +94,22 @@ else
 
                         @foreach (var spalte in disziplinSpalten)
                         {
-                            <td>@(teilnehmerDisziplinen.Contains(spalte) ? string.Empty : "-")</td>
+                            var hasDisziplin = teilnehmerDisziplinen.Contains(spalte);
+
+                            @if (hasDisziplin)
+                            {
+                                <td>
+                                    <input type="text"
+                                           class="form-control form-control-sm ergebnis-input"
+                                           value="@GetErgebnisValue(eintrag.PersonID, spalte)"
+                                           @oninput="e => SetErgebnisValue(eintrag.PersonID, spalte, e.Value?.ToString())"
+                                           @onblur="async _ => await SaveErgebnisOnBlurAsync(eintrag.PersonID, spalte)" />
+                                </td>
+                            }
+                            else
+                            {
+                                <td class="ergebnis-cell-disabled"></td>
+                            }
                         }
                     </tr>
                 }
@@ -138,6 +153,7 @@ else
     private string riegennummerFilter = string.Empty;
     private bool hasAnyAppliedFilter;
     private bool hasInvalidNumericFilter;
+    private Dictionary<string, string> ergebnisWerte = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
     private Dictionary<int, string> disziplinNameById = new Dictionary<int, string>();
     private Dictionary<string, List<int>> disziplinenByWettkampfnummer = new Dictionary<string, List<int>>(StringComparer.OrdinalIgnoreCase);
 
@@ -200,6 +216,7 @@ else
         isLoading = true;
         loadError = null;
         teilnehmer = new List<WtkApp.Models.Teilnehmer>();
+        ergebnisWerte = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         disziplinNameById = new Dictionary<int, string>();
         disziplinenByWettkampfnummer = new Dictionary<string, List<int>>(StringComparer.OrdinalIgnoreCase);
 
@@ -326,20 +343,39 @@ else
             : $"Disziplin {disziplinId}";
     }
 
-    private void ApplySearchOnBlur(FocusEventArgs _)
+    private string GetErgebnisValue(string personId, string disziplinName)
     {
-        ApplySearch();
+        var key = BuildErgebnisKey(personId, disziplinName);
+        return ergebnisWerte.TryGetValue(key, out var value)
+            ? value
+            : string.Empty;
     }
 
-    private void OnSearchFieldKeyDown(KeyboardEventArgs e)
+    private void SetErgebnisValue(string personId, string disziplinName, string? value)
+    {
+        var key = BuildErgebnisKey(personId, disziplinName);
+        ergebnisWerte[key] = value ?? string.Empty;
+    }
+
+    private static string BuildErgebnisKey(string personId, string disziplinName)
+    {
+        return $"{personId}::{disziplinName}";
+    }
+
+    private async Task ApplySearchOnBlur(FocusEventArgs e)
+    {
+        await ApplySearchAsync();
+    }
+
+    private async Task OnSearchFieldKeyDown(KeyboardEventArgs e)
     {
         if (string.Equals(e.Key, "Enter", StringComparison.Ordinal))
         {
-            ApplySearch();
+            await ApplySearchAsync();
         }
     }
 
-    private void ApplySearch()
+    private async Task ApplySearchAsync()
     {
         nameFilter = nameInput.Trim();
         startnummerFilter = startnummerInput.Trim();
@@ -351,5 +387,33 @@ else
             || !string.IsNullOrWhiteSpace(startnummerFilter)
             || !string.IsNullOrWhiteSpace(wettkampfnummerFilter)
             || !string.IsNullOrWhiteSpace(riegennummerFilter);
+
+        await ReloadErgebnisseFromDbForCurrentSearchAsync();
+        await InvokeAsync(StateHasChanged);
+    }
+
+    private async Task SaveErgebnisOnBlurAsync(string personId, string disziplinName)
+    {
+        var value = GetErgebnisValue(personId, disziplinName);
+        await VeranstaltungsDbService.SaveErgebnisAsync(personId, disziplinName, value);
+    }
+
+    private Task ReloadErgebnisseFromDbForCurrentSearchAsync()
+    {
+        if (!hasAnyAppliedFilter)
+        {
+            ergebnisWerte = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            return Task.CompletedTask;
+        }
+
+        var filteredTeilnehmer = GetFilteredTeilnehmer();
+        var filteredIds = filteredTeilnehmer
+            .Select(t => t.PersonID)
+            .Where(id => !string.IsNullOrWhiteSpace(id))
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+        ergebnisWerte = VeranstaltungsDbService.LoadErgebnisseByPersonIds(filteredIds);
+
+        return Task.CompletedTask;
     }
 }

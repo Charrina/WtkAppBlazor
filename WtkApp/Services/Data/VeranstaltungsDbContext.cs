@@ -12,6 +12,7 @@ public class VeranstaltungsDbContext : DbContext
 {
     public DbSet<VeranstaltungsMetadatum> Metadaten { get; set; }
     public DbSet<Teilnehmer> Teilnehmer { get; set; }
+    public DbSet<Ergebnis> Ergebnisse { get; set; }
 
     private readonly string _dbPath;
 
@@ -102,6 +103,28 @@ public class VeranstaltungsDbContext : DbContext
         modelBuilder.Entity<Teilnehmer>()
             .Property(t => t.Fehlt)
             .HasDefaultValue(false);
+
+        // Ergebnisse-Tabelle
+        modelBuilder.Entity<Ergebnis>()
+            .HasKey(e => e.Id);
+
+        modelBuilder.Entity<Ergebnis>()
+            .Property(e => e.PersonId)
+            .IsRequired()
+            .HasMaxLength(50);
+
+        modelBuilder.Entity<Ergebnis>()
+            .Property(e => e.Disziplin)
+            .IsRequired()
+            .HasMaxLength(100);
+
+        modelBuilder.Entity<Ergebnis>()
+            .Property(e => e.Wert)
+            .HasMaxLength(100);
+
+        modelBuilder.Entity<Ergebnis>()
+            .HasIndex(e => new { e.PersonId, e.Disziplin })
+            .IsUnique();
     }
 
     public void Initialize()
