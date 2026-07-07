@@ -11,6 +11,17 @@ namespace WtkApp.Models
         private const int MaxAge = 99;
         public int? MinValue { get; set; }
         public int? MaxValue { get; set; }
+        public string Jahrgänge
+        {
+            get
+            {
+                if (MinValue is null)
+                    return (DateTime.Now.Year - MaxAge).ToString();
+                if (MaxValue is null)
+                    return (DateTime.Now.Year - MinAge).ToString();
+                return $"{DateTime.Now.Year - MaxValue}-{DateTime.Now.Year - MinValue}";
+            }
+        }
 
         /// <summary>
         /// Parses age input like "8", "12/13", "14-17" and sets age ranges with validation

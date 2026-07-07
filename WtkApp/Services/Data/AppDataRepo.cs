@@ -266,4 +266,24 @@ public class AppDataRepo
 
         return string.Empty;
     }
+
+    internal async Task<VeranstaltungsDefinition> GetVeranstaltungsDefinition(int? veranstaltungsDefinitionId)
+    {
+        if (veranstaltungsDefinitionId == null)
+        {
+            throw new ArgumentNullException(nameof(veranstaltungsDefinitionId));
+        }
+
+        var definition = await _context.VeranstaltungsDefinitionen
+            .Include(vd => vd.Wettkaempfe)
+            .AsNoTracking()
+            .FirstOrDefaultAsync(vd => vd.Id == veranstaltungsDefinitionId.Value);
+
+        if (definition == null)
+        {
+            throw new InvalidOperationException($"Veranstaltungsdefinition mit ID {veranstaltungsDefinitionId} nicht gefunden.");
+        }
+
+        return definition;
+    }
 }

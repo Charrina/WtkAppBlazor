@@ -105,6 +105,45 @@
                         </div>
                     </fieldset>
                 }
+                else if (selectedBereich == "teilnehmer" && selectedTeilnehmerAnsicht == "gruppiert")
+                {
+                    <fieldset class="listen-radio-group">
+                        <legend class="form-label mb-2">Gruppierung</legend>
+                        <div class="form-check">
+                            <input class="form-check-input"
+                                   type="radio"
+                                   name="teilnehmer-gruppierung"
+                                   id="teilnehmer-gruppierung-riege"
+                                   checked="@(selectedTeilnehmerGruppierung == "riege")"
+                                   @onchange='() => selectedTeilnehmerGruppierung = "riege"' />
+                            <label class="form-check-label" for="teilnehmer-gruppierung-riege">
+                                nach Riege
+                            </label>
+                        </div>
+                        <div class="form-check">
+                            <input class="form-check-input"
+                                   type="radio"
+                                   name="teilnehmer-gruppierung"
+                                   id="teilnehmer-gruppierung-wettkampf"
+                                   checked="@(selectedTeilnehmerGruppierung == "wettkampf")"
+                                   @onchange='() => selectedTeilnehmerGruppierung = "wettkampf"' />
+                            <label class="form-check-label" for="teilnehmer-gruppierung-wettkampf">
+                                nach Wettkampf
+                            </label>
+                        </div>
+                        <div class="form-check">
+                            <input class="form-check-input"
+                                   type="radio"
+                                   name="teilnehmer-gruppierung"
+                                   id="teilnehmer-gruppierung-verein"
+                                   checked="@(selectedTeilnehmerGruppierung == "verein")"
+                                   @onchange='() => selectedTeilnehmerGruppierung = "verein"' />
+                            <label class="form-check-label" for="teilnehmer-gruppierung-verein">
+                                nach Verein
+                            </label>
+                        </div>
+                    </fieldset>
+                }
                 else
                 {
                     <div class="text-body-secondary">Keine zusaetzlichen Optionen fuer diese Ansicht.</div>
@@ -144,6 +183,7 @@
 @code {
     private string selectedBereich = "teilnehmer";
     private string selectedTeilnehmerAnsicht = "alle";
+    private string selectedTeilnehmerGruppierung = "riege";
     private string selectedRiegenAnsicht = "alle";
     private string selectedTeilnehmerSortierung = "alphabetisch";
     private bool isPrinting;
@@ -190,6 +230,14 @@
                 return;
             }
 
+            if (selectedBereich == "teilnehmer" && selectedTeilnehmerAnsicht == "gruppiert")
+            {
+                var pdfPath = await TeilnehmerlistenService.GruppierteTeilnehmer(selectedTeilnehmerGruppierung);
+                previewPdfUrl = $"{pdfPath}?ts={DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()}";
+                printInfo = $"Teilnehmerliste erstellt: {pdfPath}";
+                return;
+            }
+
             printInfo = $"Drucken fuer {GetBereichLabel()} ist vorbereitet.";
         }
         catch (Exception ex)
@@ -206,9 +254,11 @@
     {
         if (selectedBereich == "teilnehmer")
         {
-            return selectedTeilnehmerAnsicht == "gruppiert"
-                ? "Teilnehmerlisten (gruppiert)"
-                : "Teilnehmerlisten (alle Teilnehmer)";
+            return selectedTeilnehmerAnsicht switch
+            {
+                "gruppiert" => $"Teilnehmerlisten (gruppiert nach {GetTeilnehmerGruppierungLabel()})",
+                _ => "Teilnehmerlisten (alle Teilnehmer)"
+            };
         }
 
         if (selectedBereich == "riegen")
@@ -226,6 +276,16 @@
         {
             "sieger" => "Siegerlisten",
             _ => "Listen"
+        };
+    }
+
+    private string GetTeilnehmerGruppierungLabel()
+    {
+        return selectedTeilnehmerGruppierung switch
+        {
+            "wettkampf" => "Wettkampf",
+            "verein" => "Verein",
+            _ => "Riege"
         };
     }
 }
