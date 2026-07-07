@@ -34,22 +34,22 @@ else
         <div class="col-12 col-md-6 col-lg-3">
             <label class="form-label">Name</label>
             <input type="search" class="form-control" placeholder="Vorname oder Nachname" @bind="nameInput"
-                   @bind:event="oninput" @onblur="ApplySearchOnBlur" @onkeydown="OnSearchFieldKeyDown" />
+                   data-search-scope="ergebnisse-grid" @bind:event="oninput" @onblur="ApplySearchOnBlur" @onkeydown="OnSearchFieldKeyDown" />
         </div>
         <div class="col-12 col-md-6 col-lg-3">
             <label class="form-label">Startnummer</label>
             <input type="text" inputmode="numeric" class="form-control" placeholder="Ist gleich" @bind="startnummerInput"
-                   @bind:event="oninput" @onblur="ApplySearchOnBlur" @onkeydown="OnSearchFieldKeyDown" />
+                   data-search-scope="ergebnisse-grid" @bind:event="oninput" @onblur="ApplySearchOnBlur" @onkeydown="OnSearchFieldKeyDown" />
         </div>
         <div class="col-12 col-md-6 col-lg-3">
             <label class="form-label">Wettkampfnummer</label>
             <input type="search" class="form-control" placeholder="Ist gleich" @bind="wettkampfnummerInput"
-                   @bind:event="oninput" @onblur="ApplySearchOnBlur" @onkeydown="OnSearchFieldKeyDown" />
+                   data-search-scope="ergebnisse-grid" @bind:event="oninput" @onblur="ApplySearchOnBlur" @onkeydown="OnSearchFieldKeyDown" />
         </div>
         <div class="col-12 col-md-6 col-lg-3">
             <label class="form-label">Riegennummer</label>
             <input type="text" inputmode="numeric" class="form-control" placeholder="Ist gleich" @bind="riegennummerInput"
-                   @bind:event="oninput" @onblur="ApplySearchOnBlur" @onkeydown="OnSearchFieldKeyDown" />
+                   data-search-scope="ergebnisse-grid" @bind:event="oninput" @onblur="ApplySearchOnBlur" @onkeydown="OnSearchFieldKeyDown" />
         </div>
     </div>
 

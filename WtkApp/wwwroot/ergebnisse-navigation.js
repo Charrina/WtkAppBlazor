@@ -1,4 +1,5 @@
 const navigationHandlers = new Map();
+const lastSearchInputByScope = new Map();
 
 export function initErgebnisseNavigation(scope) {
     if (!scope || navigationHandlers.has(scope)) {
@@ -13,6 +14,10 @@ export function initErgebnisseNavigation(scope) {
         const target = event.target;
         if (!(target instanceof HTMLInputElement)) {
             return;
+        }
+
+        if (target.dataset.searchScope === scope) {
+            lastSearchInputByScope.set(scope, target);
         }
 
         if (target.dataset.navScope !== scope) {
@@ -31,6 +36,16 @@ export function initErgebnisseNavigation(scope) {
         const isNumpadSubtract = event.code === "NumpadSubtract";
         const isTabLeft = event.key === "Tab" && event.shiftKey;
         const isNumpadMultiply = event.code === "NumpadMultiply";
+        const isNavigationKey = isEnter
+            || isNumpadAdd
+            || isTabRight
+            || isNumpadSubtract
+            || isTabLeft
+            || isNumpadMultiply;
+
+        if (!isNavigationKey) {
+            return;
+        }
 
         let next = null;
 
@@ -44,11 +59,13 @@ export function initErgebnisseNavigation(scope) {
             next = findSameRow(scope, row, col, -1);
         }
 
+        event.preventDefault();
+
         if (!next) {
+            focusLastSearch(scope);
             return;
         }
 
-        event.preventDefault();
         next.focus();
         next.select();
     };
@@ -65,6 +82,7 @@ export function disposeErgebnisseNavigation(scope) {
 
     document.removeEventListener("keydown", handler, true);
     navigationHandlers.delete(scope);
+    lastSearchInputByScope.delete(scope);
 }
 
 function getInputs(scope) {
@@ -131,4 +149,24 @@ function findSameRow(scope, row, col, direction) {
     }
 
     return null;
+}
+
+function focusLastSearch(scope) {
+    const searchInput = getLastSearchInput(scope);
+    if (!searchInput) {
+        return;
+    }
+
+    searchInput.focus();
+    searchInput.select();
+}
+
+function getLastSearchInput(scope) {
+    const remembered = lastSearchInputByScope.get(scope);
+    if (remembered && document.contains(remembered)) {
+        return remembered;
+    }
+
+    const first = document.querySelector(`input[data-search-scope="${scope}"]`);
+    return first instanceof HTMLInputElement ? first : null;
 }
