@@ -85,9 +85,11 @@ else
                 </tr>
             </thead>
             <tbody>
+                @{ var rowIndex = 0; }
                 @foreach (var eintrag in filteredTeilnehmer)
                 {
                     var teilnehmerDisziplinen = GetDisziplinNamenForTeilnehmer(eintrag);
+                    var colIndex = 0;
 
                     <tr>
                         <td>@($"{eintrag.Name}, {eintrag.Vorname}")</td>
@@ -101,7 +103,11 @@ else
                                 <td>
                                     <input type="text"
                                            class="form-control form-control-sm ergebnis-input"
+                                           data-nav-scope="ergebnisse-grid"
+                                           data-nav-row="@rowIndex"
+                                           data-nav-col="@colIndex"
                                            value="@GetErgebnisValue(eintrag.PersonID, spalte)"
+                                           onkeydown="window.ergebnisseNavigation?.handleKey(event)"
                                            @oninput="e => SetErgebnisValue(eintrag.PersonID, spalte, e.Value?.ToString())"
                                            @onblur="async _ => await SaveErgebnisOnBlurAsync(eintrag.PersonID, spalte)" />
                                 </td>
@@ -110,8 +116,12 @@ else
                             {
                                 <td class="ergebnis-cell-disabled"></td>
                             }
+
+                            colIndex++;
                         }
                     </tr>
+
+                    rowIndex++;
                 }
                 @if (hasAnyAppliedFilter && filteredTeilnehmer.Count == 0)
                 {
