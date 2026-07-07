@@ -1,7 +1,7 @@
 @page "/ergebnisse"
 @rendermode InteractiveServer
 @layout MainLayout
-@implements IAsyncDisposable
+@using WtkApp.Extensions
 @inject WtkApp.Services.VeranstaltungsService VeranstaltungsService
 @inject WtkApp.Services.VeranstaltungsDbService VeranstaltungsDbService
 @inject WtkApp.Services.Data.AppDataRepo AppDataRepo
@@ -33,45 +33,23 @@ else
     <div class="row g-2 mb-3">
         <div class="col-12 col-md-6 col-lg-3">
             <label class="form-label">Name</label>
-            <input type="search"
-                   class="form-control"
-                   placeholder="Vorname oder Nachname"
-                   @bind="nameInput"
-                   @bind:event="oninput"
-                   @onblur="ApplySearchOnBlur"
-                   @onkeydown="OnSearchFieldKeyDown" />
+            <input type="search" class="form-control" placeholder="Vorname oder Nachname" @bind="nameInput"
+                   @bind:event="oninput" @onblur="ApplySearchOnBlur" @onkeydown="OnSearchFieldKeyDown" />
         </div>
         <div class="col-12 col-md-6 col-lg-3">
             <label class="form-label">Startnummer</label>
-            <input type="text"
-                   inputmode="numeric"
-                   class="form-control"
-                   placeholder="Ist gleich"
-                   @bind="startnummerInput"
-                   @bind:event="oninput"
-                   @onblur="ApplySearchOnBlur"
-                   @onkeydown="OnSearchFieldKeyDown" />
+            <input type="text" inputmode="numeric" class="form-control" placeholder="Ist gleich" @bind="startnummerInput"
+                   @bind:event="oninput" @onblur="ApplySearchOnBlur" @onkeydown="OnSearchFieldKeyDown" />
         </div>
         <div class="col-12 col-md-6 col-lg-3">
             <label class="form-label">Wettkampfnummer</label>
-            <input type="search"
-                   class="form-control"
-                   placeholder="Ist gleich"
-                   @bind="wettkampfnummerInput"
-                   @bind:event="oninput"
-                   @onblur="ApplySearchOnBlur"
-                   @onkeydown="OnSearchFieldKeyDown" />
+            <input type="search" class="form-control" placeholder="Ist gleich" @bind="wettkampfnummerInput"
+                   @bind:event="oninput" @onblur="ApplySearchOnBlur" @onkeydown="OnSearchFieldKeyDown" />
         </div>
         <div class="col-12 col-md-6 col-lg-3">
             <label class="form-label">Riegennummer</label>
-            <input type="text"
-                   inputmode="numeric"
-                   class="form-control"
-                   placeholder="Ist gleich"
-                   @bind="riegennummerInput"
-                   @bind:event="oninput"
-                   @onblur="ApplySearchOnBlur"
-                   @onkeydown="OnSearchFieldKeyDown" />
+            <input type="text" inputmode="numeric" class="form-control" placeholder="Ist gleich" @bind="riegennummerInput"
+                   @bind:event="oninput" @onblur="ApplySearchOnBlur" @onkeydown="OnSearchFieldKeyDown" />
         </div>
     </div>
 
@@ -87,7 +65,9 @@ else
                 </tr>
             </thead>
             <tbody>
-                @{ var rowIndex = 0; }
+                @{
+                    var rowIndex = 0;
+                }
                 @foreach (var eintrag in filteredTeilnehmer)
                 {
                     var teilnehmerDisziplinen = GetDisziplinNamenForTeilnehmer(eintrag);
@@ -103,13 +83,10 @@ else
                             @if (hasDisziplin)
                             {
                                 <td>
-                                    <input type="text"
-                                           class="form-control form-control-sm ergebnis-input"
-                                           data-nav-scope="ergebnisse-grid"
-                                           data-nav-row="@rowIndex"
-                                           data-nav-col="@colIndex"
-                                           value="@GetErgebnisValue(eintrag.PersonID, spalte)"
-                                           @oninput="e => SetErgebnisValue(eintrag.PersonID, spalte, e.Value?.ToString())"
+                                    <input type="text" class="form-control form-control-sm ergebnis-input"
+                                           data-nav-scope="ergebnisse-grid" data-nav-row="@rowIndex" data-nav-col="@colIndex"
+                                         value="@GetErgebnisValue(eintrag.PersonID, spalte)"
+                                         @oninput="e => SetErgebnisValue(eintrag.PersonID, spalte, e.Value?.ToString())"
                                            @onblur="async _ => await SaveErgebnisOnBlurAsync(eintrag.PersonID, spalte)" />
                                 </td>
                             }
@@ -141,6 +118,11 @@ else
         </div>
     }
 
+    @if (!string.IsNullOrWhiteSpace(ergebnisValidationError))
+    {
+        <div class="alert alert-warning mt-3 mb-0">@ergebnisValidationError</div>
+    }
+
     @if (teilnehmer.Count == 0)
     {
         <div class="alert alert-info mt-3 mb-0">
@@ -168,7 +150,11 @@ else
     private bool navigationInitialized;
     private Dictionary<string, string> ergebnisWerte = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
     private Dictionary<int, string> disziplinNameById = new Dictionary<int, string>();
-    private Dictionary<string, List<int>> disziplinenByWettkampfnummer = new Dictionary<string, List<int>>(StringComparer.OrdinalIgnoreCase);
+    private Dictionary<string, string> disziplinFormatByName = new Dictionary<string,
+string>(StringComparer.OrdinalIgnoreCase);
+    private Dictionary<string, List<int>> disziplinenByWettkampfnummer = new Dictionary<string,
+List<int>>(StringComparer.OrdinalIgnoreCase);
+    private string? ergebnisValidationError;
 
     private List<WtkApp.Models.Teilnehmer> GetFilteredTeilnehmer()
     {
@@ -231,6 +217,7 @@ else
         teilnehmer = new List<WtkApp.Models.Teilnehmer>();
         ergebnisWerte = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         disziplinNameById = new Dictionary<int, string>();
+        disziplinFormatByName = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         disziplinenByWettkampfnummer = new Dictionary<string, List<int>>(StringComparer.OrdinalIgnoreCase);
 
         try
@@ -273,6 +260,14 @@ else
                 disziplinNameById = disziplinen
                     .Where(d => !string.IsNullOrWhiteSpace(d.Name))
                     .ToDictionary(d => d.Id, d => d.Name ?? string.Empty);
+
+                disziplinFormatByName = disziplinen
+                    .Where(d => !string.IsNullOrWhiteSpace(d.Name) && !string.IsNullOrWhiteSpace(d.Format))
+                    .GroupBy(d => d.Name ?? string.Empty, StringComparer.OrdinalIgnoreCase)
+                    .ToDictionary(
+                        g => g.Key,
+                        g => g.First().Format,
+                        StringComparer.OrdinalIgnoreCase);
             }
         }
         catch (Exception ex)
@@ -294,9 +289,16 @@ else
             return;
         }
 
-        navigationModule = await JSRuntime.InvokeAsync<IJSObjectReference>("import", "./ergebnisse-navigation.js");
-        await navigationModule.InvokeVoidAsync("initErgebnisseNavigation", "ergebnisse-grid");
-        navigationInitialized = true;
+        try
+        {
+            navigationModule = await JSRuntime.InvokeAsync<IJSObjectReference>("import", "./ergebnisse-navigation.js");
+            await navigationModule.InvokeVoidAsync("initErgebnisseNavigation", "ergebnisse-grid");
+            navigationInitialized = true;
+        }
+        catch (JSDisconnectedException)
+        {
+            navigationModule = null;
+        }
     }
 
     private static bool TryGetIntFilter(string rawValue, out int? result)
@@ -419,8 +421,38 @@ else
 
     private async Task SaveErgebnisOnBlurAsync(string personId, string disziplinName)
     {
-        var value = GetErgebnisValue(personId, disziplinName);
-        await VeranstaltungsDbService.SaveErgebnisAsync(personId, disziplinName, value);
+        var key = BuildErgebnisKey(personId, disziplinName);
+        var rawValue = GetErgebnisValue(personId, disziplinName);
+
+        if (string.IsNullOrWhiteSpace(rawValue))
+        {
+            await VeranstaltungsDbService.SaveErgebnisAsync(personId, disziplinName, null);
+            SetErgebnisValue(personId, disziplinName, string.Empty);
+            ergebnisValidationError = null;
+            return;
+        }
+
+        var normalizedValue = rawValue;
+        if (disziplinFormatByName.TryGetValue(disziplinName, out var format) && !string.IsNullOrWhiteSpace(format))
+        {
+            if (!rawValue.TryNormalizeByFormat(format, out normalizedValue))
+            {
+                ergebnisValidationError = $"Eingabe '{rawValue}' passt nicht zum Format fuer {disziplinName}.";
+                return;
+            }
+        }
+
+        if (!normalizedValue.TryParseNormalizedDecimal(out var numericValue))
+        {
+            ergebnisValidationError = $"Eingabe '{normalizedValue}' konnte nicht als Zahl gelesen werden.";
+            return;
+        }
+
+        await VeranstaltungsDbService.SaveErgebnisAsync(personId, disziplinName, numericValue);
+
+        var normalizedDisplay = FormatStoredValueForDisplay(key, numericValue);
+        SetErgebnisValue(personId, disziplinName, normalizedDisplay);
+        ergebnisValidationError = null;
     }
 
     private Task ReloadErgebnisseFromDbForCurrentSearchAsync()
@@ -437,26 +469,37 @@ else
             .Where(id => !string.IsNullOrWhiteSpace(id))
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
 
-        ergebnisWerte = VeranstaltungsDbService.LoadErgebnisseByPersonIds(filteredIds);
+        var loadedWerte = VeranstaltungsDbService.LoadErgebnisseByPersonIds(filteredIds);
+        ergebnisWerte = loadedWerte
+            .ToDictionary(
+                kvp => kvp.Key,
+                kvp => FormatStoredValueForDisplay(kvp.Key, kvp.Value),
+                StringComparer.OrdinalIgnoreCase);
+
+        ergebnisValidationError = null;
 
         return Task.CompletedTask;
     }
 
-    public async ValueTask DisposeAsync()
+    private string FormatStoredValueForDisplay(string key, decimal value)
     {
-        if (navigationModule is null)
+        var disziplinName = GetDisziplinFromErgebnisKey(key);
+        var format = disziplinName is not null && disziplinFormatByName.TryGetValue(disziplinName, out var f)
+            ? f
+            : null;
+
+        return value.FormatByFormatPattern(format);
+    }
+
+    private static string? GetDisziplinFromErgebnisKey(string key)
+    {
+        var idx = key.IndexOf("::", StringComparison.Ordinal);
+        if (idx < 0 || idx + 2 >= key.Length)
         {
-            return;
+            return null;
         }
 
-        try
-        {
-            await navigationModule.InvokeVoidAsync("disposeErgebnisseNavigation", "ergebnisse-grid");
-            await navigationModule.DisposeAsync();
-        }
-        catch (JSDisconnectedException)
-        {
-            // No-op: browser circuit may already be gone.
-        }
+        return key[(idx + 2)..];
     }
+
 }

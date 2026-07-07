@@ -120,7 +120,7 @@ public class VeranstaltungsDbContext : DbContext
 
         modelBuilder.Entity<Ergebnis>()
             .Property(e => e.Wert)
-            .HasMaxLength(100);
+            .HasColumnType("REAL");
 
         modelBuilder.Entity<Ergebnis>()
             .HasIndex(e => new { e.PersonId, e.Disziplin })

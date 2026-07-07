@@ -309,7 +309,7 @@ public class VeranstaltungsDbService : IDisposable
         await _currentContext!.SaveChangesAsync();
     }
 
-    public Dictionary<string, string> LoadErgebnisse()
+    public Dictionary<string, decimal> LoadErgebnisse()
     {
         EnsureVeranstaltungOpen();
 
@@ -322,13 +322,13 @@ public class VeranstaltungsDbService : IDisposable
                 StringComparer.OrdinalIgnoreCase);
     }
 
-    public Dictionary<string, string> LoadErgebnisseByPersonIds(IReadOnlyCollection<string> personIds)
+    public Dictionary<string, decimal> LoadErgebnisseByPersonIds(IReadOnlyCollection<string> personIds)
     {
         EnsureVeranstaltungOpen();
 
         if (personIds.Count == 0)
         {
-            return new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            return new Dictionary<string, decimal>(StringComparer.OrdinalIgnoreCase);
         }
 
         return _currentContext!.Ergebnisse
@@ -342,7 +342,7 @@ public class VeranstaltungsDbService : IDisposable
                 StringComparer.OrdinalIgnoreCase);
     }
 
-    public async Task SaveErgebnisAsync(string personId, string disziplin, string? wert)
+    public async Task SaveErgebnisAsync(string personId, string disziplin, decimal? wert)
     {
         EnsureVeranstaltungOpen();
 
@@ -351,12 +351,10 @@ public class VeranstaltungsDbService : IDisposable
             return;
         }
 
-        var normalizedValue = wert?.Trim() ?? string.Empty;
-
         var existing = await _currentContext!.Ergebnisse
             .FirstOrDefaultAsync(e => e.PersonId == personId && e.Disziplin == disziplin);
 
-        if (string.IsNullOrWhiteSpace(normalizedValue))
+        if (!wert.HasValue)
         {
             if (existing is not null)
             {
@@ -367,18 +365,23 @@ public class VeranstaltungsDbService : IDisposable
             return;
         }
 
+        if (wert.Value < 0m || wert.Value > 20m)
+        {
+            throw new ArgumentOutOfRangeException(nameof(wert), "Ergebniswert muss zwischen 0 und 20 liegen.");
+        }
+
         if (existing is null)
         {
             _currentContext.Ergebnisse.Add(new Ergebnis
             {
                 PersonId = personId,
                 Disziplin = disziplin,
-                Wert = normalizedValue
+                Wert = wert.Value
             });
         }
         else
         {
-            existing.Wert = normalizedValue;
+            existing.Wert = wert.Value;
         }
 
         await _currentContext.SaveChangesAsync();
