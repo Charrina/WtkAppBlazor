@@ -1,0 +1,118 @@
+.listen-grid {
+    display: grid;
+    grid-template-columns: 260px 260px minmax(0, 1fr);
+    gap: 1rem;
+}
+
+.listen-sidebar {
+    height: fit-content;
+}
+
+.listen-menu {
+    display: flex;
+    flex-direction: column;
+}
+
+.listen-menu-group {
+    border-bottom: 1px solid var(--bs-border-color-translucent);
+}
+
+.listen-menu-item {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    width: 100%;
+    border: none;
+    border-bottom: 1px solid var(--bs-border-color-translucent);
+    background: transparent;
+    color: var(--bs-body-color);
+    text-align: left;
+    padding: 0.8rem 1rem;
+    cursor: pointer;
+}
+
+.listen-menu-item:last-child {
+    border-bottom: none;
+}
+
+.listen-menu-header {
+    font-weight: 600;
+}
+
+.listen-menu-item:hover {
+    background: rgba(0, 0, 0, 0.04);
+}
+
+.listen-menu-item.active {
+    background: rgba(var(--bs-primary-rgb), 0.15);
+    font-weight: 600;
+}
+
+.listen-menu-dot {
+    width: 0.5rem;
+    height: 0.5rem;
+    border-radius: 999px;
+    background: var(--bs-primary);
+    flex: 0 0 auto;
+}
+
+.listen-submenu {
+    display: flex;
+    flex-direction: column;
+    padding-bottom: 0.3rem;
+}
+
+.listen-submenu-item {
+    width: 100%;
+    border: none;
+    background: transparent;
+    color: var(--bs-body-color);
+    text-align: left;
+    padding: 0.45rem 1rem 0.45rem 2.35rem;
+    cursor: pointer;
+    font-size: 0.92rem;
+}
+
+.listen-submenu-item:hover {
+    background: rgba(0, 0, 0, 0.04);
+}
+
+.listen-submenu-item.active {
+    background: rgba(var(--bs-primary-rgb), 0.12);
+    font-weight: 600;
+}
+
+.listen-column {
+    min-height: 220px;
+}
+
+.listen-options-column {
+    width: 100%;
+}
+
+.listen-options-stack {
+    display: flex;
+    flex-direction: column;
+    gap: 0.9rem;
+}
+
+.listen-radio-group {
+    border: 0;
+    margin: 0;
+    padding: 0;
+}
+
+.listen-pdf-frame {
+    width: 100%;
+    height: 70vh;
+    min-height: 420px;
+    border: 1px solid var(--bs-border-color-translucent);
+    border-radius: 0.375rem;
+    background: #fff;
+}
+
+@media (max-width: 1100px) {
+    .listen-grid {
+        grid-template-columns: 1fr;
+    }
+}

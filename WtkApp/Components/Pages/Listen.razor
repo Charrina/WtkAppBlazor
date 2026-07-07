@@ -1,11 +1,231 @@
 @page "/listen"
 @rendermode InteractiveServer
 @layout MainLayout
+@inject WtkApp.Services.TeilnehmerlistenService TeilnehmerlistenService
 
 <PageTitle>Listen</PageTitle>
 
 <h1>Listen</h1>
 
-<div class="alert alert-info">
-    Die Seite "Listen" ist angelegt.
+<div class="listen-grid">
+    <aside class="listen-sidebar card">
+        <div class="card-body p-0">
+            <nav class="listen-menu" aria-label="Listen-Menue">
+                <div class="listen-menu-group">
+                    <button type="button"
+                            class="listen-menu-item listen-menu-header @(selectedBereich == "teilnehmer" ? "active" : null)"
+                            @onclick='() => SelectBereich("teilnehmer")'>
+                        <span class="listen-menu-dot" aria-hidden="true"></span>
+                        Teilnehmerlisten
+                    </button>
+                    <div class="listen-submenu" aria-label="Unterpunkte Teilnehmerlisten">
+                        <button type="button"
+                                class="listen-submenu-item @(selectedBereich == "teilnehmer" && selectedTeilnehmerAnsicht == "alle" ? "active" : null)"
+                                @onclick='() => SelectTeilnehmerAnsicht("alle")'>
+                            alle Teilnehmer
+                        </button>
+                        <button type="button"
+                                class="listen-submenu-item @(selectedBereich == "teilnehmer" && selectedTeilnehmerAnsicht == "gruppiert" ? "active" : null)"
+                                @onclick='() => SelectTeilnehmerAnsicht("gruppiert")'>
+                            gruppiert
+                        </button>
+                    </div>
+                </div>
+
+                <div class="listen-menu-group">
+                    <button type="button"
+                            class="listen-menu-item listen-menu-header @(selectedBereich == "riegen" ? "active" : null)"
+                            @onclick='() => SelectBereich("riegen")'>
+                        <span class="listen-menu-dot" aria-hidden="true"></span>
+                        Riegenlisten
+                    </button>
+                    <div class="listen-submenu" aria-label="Unterpunkte Riegenlisten">
+                        <button type="button"
+                                class="listen-submenu-item @(selectedBereich == "riegen" && selectedRiegenAnsicht == "alle" ? "active" : null)"
+                                @onclick='() => SelectRiegenAnsicht("alle")'>
+                            alle Riegen
+                        </button>
+                        <button type="button"
+                                class="listen-submenu-item @(selectedBereich == "riegen" && selectedRiegenAnsicht == "mit-tabelle" ? "active" : null)"
+                                @onclick='() => SelectRiegenAnsicht("mit-tabelle")'>
+                            mit Tabelle
+                        </button>
+                        <button type="button"
+                                class="listen-submenu-item @(selectedBereich == "riegen" && selectedRiegenAnsicht == "laufkarten" ? "active" : null)"
+                                @onclick='() => SelectRiegenAnsicht("laufkarten")'>
+                            Laufkarten
+                        </button>
+                        <button type="button"
+                                class="listen-submenu-item @(selectedBereich == "riegen" && selectedRiegenAnsicht == "schwimmkarten" ? "active" : null)"
+                                @onclick='() => SelectRiegenAnsicht("schwimmkarten")'>
+                            Schwimmkarten
+                        </button>
+                    </div>
+                </div>
+                <button type="button"
+                        class="listen-menu-item listen-menu-header @(selectedBereich == "sieger" ? "active" : null)"
+                        @onclick='() => SelectBereich("sieger")'>
+                    <span class="listen-menu-dot" aria-hidden="true"></span>
+                    Siegerlisten
+                </button>
+            </nav>
+        </div>
+    </aside>
+
+    <section class="listen-column listen-options-column card">
+        <div class="card-body">
+            <h2 class="h5 mb-3">Optionen</h2>
+            <div class="listen-options-stack">
+
+                @if (selectedBereich == "teilnehmer" && selectedTeilnehmerAnsicht == "alle")
+                {
+                    <fieldset class="listen-radio-group">
+                        <legend class="form-label mb-2">Sortierung</legend>
+                        <div class="form-check">
+                            <input class="form-check-input"
+                                   type="radio"
+                                   name="teilnehmer-sortierung"
+                                   id="teilnehmer-sortierung-alphabetisch"
+                                   checked="@(selectedTeilnehmerSortierung == "alphabetisch")"
+                                   @onchange='() => selectedTeilnehmerSortierung = "alphabetisch"' />
+                            <label class="form-check-label" for="teilnehmer-sortierung-alphabetisch">
+                                alphabetisch
+                            </label>
+                        </div>
+                        <div class="form-check">
+                            <input class="form-check-input"
+                                   type="radio"
+                                   name="teilnehmer-sortierung"
+                                   id="teilnehmer-sortierung-startnummer"
+                                   checked="@(selectedTeilnehmerSortierung == "startnummer")"
+                                   @onchange='() => selectedTeilnehmerSortierung = "startnummer"' />
+                            <label class="form-check-label" for="teilnehmer-sortierung-startnummer">
+                                startnummer
+                            </label>
+                        </div>
+                    </fieldset>
+                }
+                else
+                {
+                    <div class="text-body-secondary">Keine zusaetzlichen Optionen fuer diese Ansicht.</div>
+                }
+
+                <button type="button" class="btn btn-primary" @onclick="OnDruckenAsync" disabled="@isPrinting">
+                    @(isPrinting ? "Druckt..." : "Drucken")
+                </button>
+
+                @if (!string.IsNullOrWhiteSpace(printInfo))
+                {
+                    <div class="alert alert-info mb-0">@printInfo</div>
+                }
+                @if (!string.IsNullOrWhiteSpace(printError))
+                {
+                    <div class="alert alert-danger mb-0">@printError</div>
+                }
+            </div>
+        </div>
+    </section>
+
+    <section class="listen-column card">
+        <div class="card-body">
+            <h2 class="h5">Vorschau</h2>
+            @if (!string.IsNullOrWhiteSpace(previewPdfUrl))
+            {
+                <iframe class="listen-pdf-frame" src="@previewPdfUrl" title="PDF Vorschau"></iframe>
+            }
+            else
+            {
+                <p class="text-body-secondary mb-0">Noch keine PDF erstellt.</p>
+            }
+        </div>
+    </section>
 </div>
+
+@code {
+    private string selectedBereich = "teilnehmer";
+    private string selectedTeilnehmerAnsicht = "alle";
+    private string selectedRiegenAnsicht = "alle";
+    private string selectedTeilnehmerSortierung = "alphabetisch";
+    private bool isPrinting;
+    private string? printInfo;
+    private string? printError;
+    private string? previewPdfUrl;
+
+    private void SelectBereich(string bereich)
+    {
+        selectedBereich = bereich;
+        printInfo = null;
+        printError = null;
+    }
+
+    private void SelectTeilnehmerAnsicht(string ansicht)
+    {
+        selectedBereich = "teilnehmer";
+        selectedTeilnehmerAnsicht = ansicht;
+        printInfo = null;
+        printError = null;
+    }
+
+    private void SelectRiegenAnsicht(string ansicht)
+    {
+        selectedBereich = "riegen";
+        selectedRiegenAnsicht = ansicht;
+        printInfo = null;
+        printError = null;
+    }
+
+    private async Task OnDruckenAsync()
+    {
+        printInfo = null;
+        printError = null;
+        isPrinting = true;
+
+        try
+        {
+            if (selectedBereich == "teilnehmer" && selectedTeilnehmerAnsicht == "alle")
+            {
+                var pdfPath = await TeilnehmerlistenService.AlleTeilnehmer(selectedTeilnehmerSortierung);
+                previewPdfUrl = $"{pdfPath}?ts={DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()}";
+                printInfo = $"Teilnehmerliste erstellt: {pdfPath}";
+                return;
+            }
+
+            printInfo = $"Drucken fuer {GetBereichLabel()} ist vorbereitet.";
+        }
+        catch (Exception ex)
+        {
+            printError = ex.Message;
+        }
+        finally
+        {
+            isPrinting = false;
+        }
+    }
+
+    private string GetBereichLabel()
+    {
+        if (selectedBereich == "teilnehmer")
+        {
+            return selectedTeilnehmerAnsicht == "gruppiert"
+                ? "Teilnehmerlisten (gruppiert)"
+                : "Teilnehmerlisten (alle Teilnehmer)";
+        }
+
+        if (selectedBereich == "riegen")
+        {
+            return selectedRiegenAnsicht switch
+            {
+                "mit-tabelle" => "Riegenlisten (mit Tabelle)",
+                "laufkarten" => "Riegenlisten (Laufkarten)",
+                "schwimmkarten" => "Riegenlisten (Schwimmkarten)",
+                _ => "Riegenlisten (alle Riegen)"
+            };
+        }
+
+        return selectedBereich switch
+        {
+            "sieger" => "Siegerlisten",
+            _ => "Listen"
+        };
+    }
+}
