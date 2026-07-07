@@ -1,29 +1,38 @@
-window.ergebnisseNavigation = window.ergebnisseNavigation || {
-    handleKey: function (event) {
+const navigationHandlers = new Map();
+
+export function initErgebnisseNavigation(scope) {
+    if (!scope || navigationHandlers.has(scope)) {
+        return;
+    }
+
+    const handler = (event) => {
         if (!event || !event.target) {
             return;
         }
 
-        var target = event.target;
-        var scope = target.dataset.navScope;
-        if (!scope) {
+        const target = event.target;
+        if (!(target instanceof HTMLInputElement)) {
             return;
         }
 
-        var row = parseInt(target.dataset.navRow, 10);
-        var col = parseInt(target.dataset.navCol, 10);
+        if (target.dataset.navScope !== scope) {
+            return;
+        }
+
+        const row = parseInt(target.dataset.navRow ?? "", 10);
+        const col = parseInt(target.dataset.navCol ?? "", 10);
         if (Number.isNaN(row) || Number.isNaN(col)) {
             return;
         }
 
-        var isEnter = event.key === "Enter";
-        var isNumpadAdd = event.code === "NumpadAdd";
-        var isTabRight = event.key === "Tab" && !event.shiftKey;
-        var isNumpadSubtract = event.code === "NumpadSubtract";
-        var isTabLeft = event.key === "Tab" && event.shiftKey;
-        var isNumpadMultiply = event.code === "NumpadMultiply";
+        const isEnter = event.key === "Enter";
+        const isNumpadAdd = event.code === "NumpadAdd";
+        const isTabRight = event.key === "Tab" && !event.shiftKey;
+        const isNumpadSubtract = event.code === "NumpadSubtract";
+        const isTabLeft = event.key === "Tab" && event.shiftKey;
+        const isNumpadMultiply = event.code === "NumpadMultiply";
 
-        var next = null;
+        let next = null;
 
         if (isEnter) {
             next = findSameCol(scope, row, col, 1);
@@ -41,35 +50,45 @@ window.ergebnisseNavigation = window.ergebnisseNavigation || {
 
         event.preventDefault();
         next.focus();
-        if (typeof next.select === "function") {
-            next.select();
-        }
+        next.select();
+    };
+
+    document.addEventListener("keydown", handler, true);
+    navigationHandlers.set(scope, handler);
+}
+
+export function disposeErgebnisseNavigation(scope) {
+    const handler = navigationHandlers.get(scope);
+    if (!handler) {
+        return;
     }
-};
+
+    document.removeEventListener("keydown", handler, true);
+    navigationHandlers.delete(scope);
+}
 
 function getInputs(scope) {
-    return Array.from(document.querySelectorAll('input[data-nav-scope="' + scope + '"]'));
+    return Array.from(document.querySelectorAll(`input[data-nav-scope="${scope}"]`));
 }
 
 function findSameCol(scope, row, col, direction) {
-    var inputs = getInputs(scope);
-    var byRowCol = new Map();
+    const inputs = getInputs(scope);
+    const byRowCol = new Map();
 
-    for (var i = 0; i < inputs.length; i++) {
-        var input = inputs[i];
-        var r = parseInt(input.dataset.navRow, 10);
-        var c = parseInt(input.dataset.navCol, 10);
+    for (const input of inputs) {
+        const r = parseInt(input.dataset.navRow ?? "", 10);
+        const c = parseInt(input.dataset.navCol ?? "", 10);
 
         if (Number.isNaN(r) || Number.isNaN(c)) {
             continue;
         }
 
-        byRowCol.set(r + ":" + c, input);
+        byRowCol.set(`${r}:${c}`, input);
     }
 
-    var probeRow = row + direction;
+    let probeRow = row + direction;
     while (probeRow >= 0 && probeRow <= 100000) {
-        var key = probeRow + ":" + col;
+        const key = `${probeRow}:${col}`;
         if (byRowCol.has(key)) {
             return byRowCol.get(key);
         }
@@ -84,36 +103,30 @@ function findSameCol(scope, row, col, direction) {
 }
 
 function findSameRow(scope, row, col, direction) {
-    var inputs = getInputs(scope)
-        .filter(function (input) {
-            var r = parseInt(input.dataset.navRow, 10);
+    const inputs = getInputs(scope)
+        .filter((input) => {
+            const r = parseInt(input.dataset.navRow ?? "", 10);
             return !Number.isNaN(r) && r === row;
         })
-        .map(function (input) {
-            return {
-                input: input,
-                col: parseInt(input.dataset.navCol, 10)
-            };
-        })
-        .filter(function (item) {
-            return !Number.isNaN(item.col);
-        })
-        .sort(function (a, b) {
-            return a.col - b.col;
-        });
+        .map((input) => ({
+            input,
+            col: parseInt(input.dataset.navCol ?? "", 10)
+        }))
+        .filter((item) => !Number.isNaN(item.col))
+        .sort((a, b) => a.col - b.col);
 
     if (direction > 0) {
-        for (var i = 0; i < inputs.length; i++) {
-            if (inputs[i].col > col) {
-                return inputs[i].input;
+        for (const item of inputs) {
+            if (item.col > col) {
+                return item.input;
             }
         }
         return null;
     }
 
-    for (var j = inputs.length - 1; j >= 0; j--) {
-        if (inputs[j].col < col) {
-            return inputs[j].input;
+    for (let i = inputs.length - 1; i >= 0; i--) {
+        if (inputs[i].col < col) {
+            return inputs[i].input;
         }
     }
 

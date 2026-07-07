@@ -1,9 +1,11 @@
 @page "/ergebnisse"
 @rendermode InteractiveServer
 @layout MainLayout
+@implements IAsyncDisposable
 @inject WtkApp.Services.VeranstaltungsService VeranstaltungsService
 @inject WtkApp.Services.VeranstaltungsDbService VeranstaltungsDbService
 @inject WtkApp.Services.Data.AppDataRepo AppDataRepo
+@inject IJSRuntime JSRuntime
 
 <PageTitle>Ergebnisse - @(veranstaltung?.Name ?? "---")</PageTitle>
 
@@ -107,7 +109,6 @@ else
                                            data-nav-row="@rowIndex"
                                            data-nav-col="@colIndex"
                                            value="@GetErgebnisValue(eintrag.PersonID, spalte)"
-                                           onkeydown="window.ergebnisseNavigation?.handleKey(event)"
                                            @oninput="e => SetErgebnisValue(eintrag.PersonID, spalte, e.Value?.ToString())"
                                            @onblur="async _ => await SaveErgebnisOnBlurAsync(eintrag.PersonID, spalte)" />
                                 </td>
@@ -163,6 +164,8 @@ else
     private string riegennummerFilter = string.Empty;
     private bool hasAnyAppliedFilter;
     private bool hasInvalidNumericFilter;
+    private IJSObjectReference? navigationModule;
+    private bool navigationInitialized;
     private Dictionary<string, string> ergebnisWerte = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
     private Dictionary<int, string> disziplinNameById = new Dictionary<int, string>();
     private Dictionary<string, List<int>> disziplinenByWettkampfnummer = new Dictionary<string, List<int>>(StringComparer.OrdinalIgnoreCase);
@@ -282,6 +285,18 @@ else
         }
 
         return;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender || navigationInitialized)
+        {
+            return;
+        }
+
+        navigationModule = await JSRuntime.InvokeAsync<IJSObjectReference>("import", "./ergebnisse-navigation.js");
+        await navigationModule.InvokeVoidAsync("initErgebnisseNavigation", "ergebnisse-grid");
+        navigationInitialized = true;
     }
 
     private static bool TryGetIntFilter(string rawValue, out int? result)
@@ -425,5 +440,23 @@ else
         ergebnisWerte = VeranstaltungsDbService.LoadErgebnisseByPersonIds(filteredIds);
 
         return Task.CompletedTask;
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (navigationModule is null)
+        {
+            return;
+        }
+
+        try
+        {
+            await navigationModule.InvokeVoidAsync("disposeErgebnisseNavigation", "ergebnisse-grid");
+            await navigationModule.DisposeAsync();
+        }
+        catch (JSDisconnectedException)
+        {
+            // No-op: browser circuit may already be gone.
+        }
     }
 }
