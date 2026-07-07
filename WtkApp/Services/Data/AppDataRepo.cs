@@ -230,6 +230,19 @@ public class AppDataRepo
             .ToListAsync();
     }
 
+    public async Task<List<Disziplin>> GetDisziplinenByIdsAsync(List<int> disziplinIds)
+    {
+        if (disziplinIds == null || disziplinIds.Count == 0)
+        {
+            return [];
+        }
+
+        return await _context.Disziplinen
+            .AsNoTracking()
+            .Where(d => disziplinIds.Contains(d.Id))
+            .ToListAsync();
+    }
+
     public static string GetGeschlecht(string wettkampfname, string wettkampfnummer)
     {
         var matchText = wettkampfname ?? string.Empty;

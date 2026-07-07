@@ -1,0 +1,355 @@
+@page "/ergebnisse"
+@rendermode InteractiveServer
+@layout MainLayout
+@inject WtkApp.Services.VeranstaltungsService VeranstaltungsService
+@inject WtkApp.Services.VeranstaltungsDbService VeranstaltungsDbService
+@inject WtkApp.Services.Data.AppDataRepo AppDataRepo
+
+<PageTitle>Ergebnisse - @(veranstaltung?.Name ?? "---")</PageTitle>
+
+<h1>Ergebnisse</h1>
+
+@if (isLoading)
+{
+    <p>Lade Veranstaltung...</p>
+}
+else if (!string.IsNullOrWhiteSpace(loadError))
+{
+    <div class="alert alert-danger">@loadError</div>
+}
+else if (veranstaltung is null)
+{
+    <div class="alert alert-warning">Die Veranstaltung wurde nicht gefunden.</div>
+}
+else
+{
+    var filteredTeilnehmer = GetFilteredTeilnehmer();
+    var disziplinSpalten = GetDisziplinSpalten(filteredTeilnehmer);
+
+    <h2 class="h4">Suche</h2>
+
+    <div class="row g-2 mb-3">
+        <div class="col-12 col-md-6 col-lg-3">
+            <label class="form-label">Name</label>
+            <input type="search"
+                   class="form-control"
+                   placeholder="Vorname oder Nachname"
+                   @bind="nameInput"
+                   @bind:event="oninput"
+                   @onblur="ApplySearchOnBlur"
+                   @onkeydown="OnSearchFieldKeyDown" />
+        </div>
+        <div class="col-12 col-md-6 col-lg-3">
+            <label class="form-label">Startnummer</label>
+            <input type="text"
+                   inputmode="numeric"
+                   class="form-control"
+                   placeholder="Ist gleich"
+                   @bind="startnummerInput"
+                   @bind:event="oninput"
+                   @onblur="ApplySearchOnBlur"
+                   @onkeydown="OnSearchFieldKeyDown" />
+        </div>
+        <div class="col-12 col-md-6 col-lg-3">
+            <label class="form-label">Wettkampfnummer</label>
+            <input type="search"
+                   class="form-control"
+                   placeholder="Ist gleich"
+                   @bind="wettkampfnummerInput"
+                   @bind:event="oninput"
+                   @onblur="ApplySearchOnBlur"
+                   @onkeydown="OnSearchFieldKeyDown" />
+        </div>
+        <div class="col-12 col-md-6 col-lg-3">
+            <label class="form-label">Riegennummer</label>
+            <input type="text"
+                   inputmode="numeric"
+                   class="form-control"
+                   placeholder="Ist gleich"
+                   @bind="riegennummerInput"
+                   @bind:event="oninput"
+                   @onblur="ApplySearchOnBlur"
+                   @onkeydown="OnSearchFieldKeyDown" />
+        </div>
+    </div>
+
+    <div class="table-responsive">
+        <table class="table table-striped table-hover align-middle mb-0">
+            <thead>
+                <tr>
+                    <th>Name</th>
+                    @foreach (var spalte in disziplinSpalten)
+                    {
+                        <th>@spalte</th>
+                    }
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var eintrag in filteredTeilnehmer)
+                {
+                    var teilnehmerDisziplinen = GetDisziplinNamenForTeilnehmer(eintrag);
+
+                    <tr>
+                        <td>@($"{eintrag.Name}, {eintrag.Vorname}")</td>
+
+                        @foreach (var spalte in disziplinSpalten)
+                        {
+                            <td>@(teilnehmerDisziplinen.Contains(spalte) ? string.Empty : "-")</td>
+                        }
+                    </tr>
+                }
+                @if (hasAnyAppliedFilter && filteredTeilnehmer.Count == 0)
+                {
+                    <tr>
+                        <td colspan="@(1 + disziplinSpalten.Count)" class="text-center text-body-secondary">Keine Treffer</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+
+    @if (hasInvalidNumericFilter)
+    {
+        <div class="alert alert-warning mt-3 mb-0">
+            Startnummer und Riegennummer muessen ganze Zahlen sein.
+        </div>
+    }
+
+    @if (teilnehmer.Count == 0)
+    {
+        <div class="alert alert-info mt-3 mb-0">
+            Fuer diese Veranstaltung sind keine Teilnehmer gespeichert.
+        </div>
+    }
+}
+
+@code {
+    private WtkApp.Models.Veranstaltung? veranstaltung;
+    private List<WtkApp.Models.Teilnehmer> teilnehmer = new List<WtkApp.Models.Teilnehmer>();
+    private bool isLoading = true;
+    private string? loadError;
+    private string nameInput = string.Empty;
+    private string startnummerInput = string.Empty;
+    private string wettkampfnummerInput = string.Empty;
+    private string riegennummerInput = string.Empty;
+    private string nameFilter = string.Empty;
+    private string startnummerFilter = string.Empty;
+    private string wettkampfnummerFilter = string.Empty;
+    private string riegennummerFilter = string.Empty;
+    private bool hasAnyAppliedFilter;
+    private bool hasInvalidNumericFilter;
+    private Dictionary<int, string> disziplinNameById = new Dictionary<int, string>();
+    private Dictionary<string, List<int>> disziplinenByWettkampfnummer = new Dictionary<string, List<int>>(StringComparer.OrdinalIgnoreCase);
+
+    private List<WtkApp.Models.Teilnehmer> GetFilteredTeilnehmer()
+    {
+        hasInvalidNumericFilter = false;
+
+        if (!hasAnyAppliedFilter)
+        {
+            return new List<WtkApp.Models.Teilnehmer>();
+        }
+
+        var query = teilnehmer.AsEnumerable();
+
+        if (!string.IsNullOrWhiteSpace(nameFilter))
+        {
+            var search = nameFilter.Trim();
+            query = query.Where(t =>
+                t.Name.Contains(search, StringComparison.OrdinalIgnoreCase)
+                || t.Vorname.Contains(search, StringComparison.OrdinalIgnoreCase));
+        }
+
+        if (!TryGetIntFilter(startnummerFilter, out var startnummer))
+        {
+            hasInvalidNumericFilter = true;
+            return new List<WtkApp.Models.Teilnehmer>();
+        }
+
+        if (startnummer.HasValue)
+        {
+            query = query.Where(t => t.Startnummer == startnummer.Value);
+        }
+
+        if (!string.IsNullOrWhiteSpace(wettkampfnummerFilter))
+        {
+            var wettkampf = wettkampfnummerFilter.Trim();
+            query = query.Where(t => string.Equals(t.Wettkampfnummer, wettkampf, StringComparison.OrdinalIgnoreCase));
+        }
+
+        if (!TryGetIntFilter(riegennummerFilter, out var riegennummer))
+        {
+            hasInvalidNumericFilter = true;
+            return new List<WtkApp.Models.Teilnehmer>();
+        }
+
+        if (riegennummer.HasValue)
+        {
+            query = query.Where(t => t.Riege == riegennummer.Value);
+        }
+
+        return query
+            .OrderBy(t => t.Name)
+            .ThenBy(t => t.Vorname)
+            .ThenBy(t => t.Startnummer)
+            .ToList();
+    }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        isLoading = true;
+        loadError = null;
+        teilnehmer = new List<WtkApp.Models.Teilnehmer>();
+        disziplinNameById = new Dictionary<int, string>();
+        disziplinenByWettkampfnummer = new Dictionary<string, List<int>>(StringComparer.OrdinalIgnoreCase);
+
+        try
+        {
+            veranstaltung = VeranstaltungsService.CurrentVeranstaltung;
+
+            if (veranstaltung is null)
+            {
+                loadError = "Es ist keine Veranstaltung geladen. Bitte zuerst eine Veranstaltung in der Uebersicht oeffnen.";
+                return;
+            }
+
+            if (!VeranstaltungsDbService.IsVeranstaltungOpen)
+            {
+                loadError = "Fuer diese Veranstaltung ist keine Teilnehmer-Datenbank geoeffnet.";
+                return;
+            }
+
+            teilnehmer = VeranstaltungsDbService.LoadTeilnehmer();
+
+            var definitions = await AppDataRepo.GetVeranstaltungsDefinitionenAsync();
+            var definition = definitions.FirstOrDefault(d => d.Id == veranstaltung.VeranstaltungsDefinitionId);
+
+            if (definition is not null)
+            {
+                disziplinenByWettkampfnummer = definition.Wettkaempfe
+                    .Where(w => !string.IsNullOrWhiteSpace(w.Wettkampfnummer))
+                    .GroupBy(w => w.Wettkampfnummer, StringComparer.OrdinalIgnoreCase)
+                    .ToDictionary(
+                        g => g.Key,
+                        g => g.SelectMany(w => w.Disziplinen).Distinct().ToList(),
+                        StringComparer.OrdinalIgnoreCase);
+
+                var allDisziplinIds = definition.Wettkaempfe
+                    .SelectMany(w => w.Disziplinen)
+                    .Distinct()
+                    .ToList();
+
+                var disziplinen = await AppDataRepo.GetDisziplinenByIdsAsync(allDisziplinIds);
+                disziplinNameById = disziplinen
+                    .Where(d => !string.IsNullOrWhiteSpace(d.Name))
+                    .ToDictionary(d => d.Id, d => d.Name ?? string.Empty);
+            }
+        }
+        catch (Exception ex)
+        {
+            loadError = $"Fehler beim Laden der Veranstaltung: {ex.Message}";
+        }
+        finally
+        {
+            isLoading = false;
+        }
+
+        return;
+    }
+
+    private static bool TryGetIntFilter(string rawValue, out int? result)
+    {
+        result = null;
+
+        if (string.IsNullOrWhiteSpace(rawValue))
+        {
+            return true;
+        }
+
+        if (!int.TryParse(rawValue.Trim(), out var parsed))
+        {
+            return false;
+        }
+
+        result = parsed;
+        return true;
+    }
+
+    private List<string> GetDisziplinSpalten(IReadOnlyList<WtkApp.Models.Teilnehmer> filteredTeilnehmer)
+    {
+        var spalten = new List<string>();
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        foreach (var eintrag in filteredTeilnehmer)
+        {
+            foreach (var disziplinId in GetDisziplinIdsByWettkampfnummer(eintrag.Wettkampfnummer))
+            {
+                var name = GetDisziplinName(disziplinId);
+                if (seen.Add(name))
+                {
+                    spalten.Add(name);
+                }
+            }
+        }
+
+        return spalten;
+    }
+
+    private HashSet<string> GetDisziplinNamenForTeilnehmer(WtkApp.Models.Teilnehmer eintrag)
+    {
+        var namen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        foreach (var disziplinId in GetDisziplinIdsByWettkampfnummer(eintrag.Wettkampfnummer))
+        {
+            namen.Add(GetDisziplinName(disziplinId));
+        }
+
+        return namen;
+    }
+
+    private IEnumerable<int> GetDisziplinIdsByWettkampfnummer(string wettkampfnummer)
+    {
+        if (string.IsNullOrWhiteSpace(wettkampfnummer))
+        {
+            return new List<int>();
+        }
+
+        return disziplinenByWettkampfnummer.TryGetValue(wettkampfnummer, out var disziplinIds)
+            ? disziplinIds
+            : new List<int>();
+    }
+
+    private string GetDisziplinName(int disziplinId)
+    {
+        return disziplinNameById.TryGetValue(disziplinId, out var name) && !string.IsNullOrWhiteSpace(name)
+            ? name
+            : $"Disziplin {disziplinId}";
+    }
+
+    private void ApplySearchOnBlur(FocusEventArgs _)
+    {
+        ApplySearch();
+    }
+
+    private void OnSearchFieldKeyDown(KeyboardEventArgs e)
+    {
+        if (string.Equals(e.Key, "Enter", StringComparison.Ordinal))
+        {
+            ApplySearch();
+        }
+    }
+
+    private void ApplySearch()
+    {
+        nameFilter = nameInput.Trim();
+        startnummerFilter = startnummerInput.Trim();
+        wettkampfnummerFilter = wettkampfnummerInput.Trim();
+        riegennummerFilter = riegennummerInput.Trim();
+
+        hasAnyAppliedFilter =
+            !string.IsNullOrWhiteSpace(nameFilter)
+            || !string.IsNullOrWhiteSpace(startnummerFilter)
+            || !string.IsNullOrWhiteSpace(wettkampfnummerFilter)
+            || !string.IsNullOrWhiteSpace(riegennummerFilter);
+    }
+}

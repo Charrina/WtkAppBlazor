@@ -48,7 +48,7 @@ public class DisziplinenBuilder
     {
         if (_currentIsMännlich )
         {
-            if (_currentAltersklasse?.MinValue > 10)
+            if (_currentAltersklasse?.MinValue >= 10)
             {
                 return new List<int> { 1, 2, 3, 4, 5, 6 };
             }
