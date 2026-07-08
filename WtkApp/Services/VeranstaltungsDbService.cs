@@ -427,4 +427,17 @@ public class VeranstaltungsDbService : IDisposable
         GC.SuppressFinalize(this);
     }
 
+    internal async Task<List<Ergebnis>> GetErgebnisseByTeilnehmerIdsAsync(List<string> teilnehmerIds)
+    {
+        if (teilnehmerIds == null || teilnehmerIds.Count == 0)
+        {
+            throw new ArgumentNullException(nameof(teilnehmerIds));
+        }
+
+        var ergebnisse = await _currentContext!.Ergebnisse
+            .Where(e => teilnehmerIds.Contains(e.PersonId))
+            .ToListAsync();
+
+        return ergebnisse;
+    }
 }

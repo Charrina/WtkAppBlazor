@@ -1,0 +1,34 @@
+namespace WtkApp.Models.Dto;
+
+public class ErgebnisTableDto
+{
+    required public string Name { get; init; }
+    required public string Vorname { get; init; }
+    required public string Verein { get; init; }
+    public Dictionary<string, decimal> Ergebnisse { get; private set; } = [];
+    public decimal Gesamtpunkte { get; private set; } = 0;
+    public string Jahrgang { get; internal set; }
+
+    internal string GetErgebnis(string? disziplin)
+    {
+        if (disziplin is null)
+            return string.Empty;
+
+        if (Ergebnisse.TryGetValue(disziplin, out var wert))
+            return wert.ToString("0.###");
+
+        return string.Empty;
+    }
+
+    internal string GetGesamtString()
+    {
+        return Gesamtpunkte.ToString("0.###");
+    }
+
+    internal void SetErgebnisse(List<Ergebnis> ergebnis)
+    {
+        Ergebnisse = ergebnis.Select(e => (Disziplin : e.Disziplin, Wert : Math.Round(e.Wert, 3, MidpointRounding.ToZero)))
+                            .ToDictionary(e => e.Disziplin, e => e.Wert);
+        Gesamtpunkte = Ergebnisse.Sum(e => e.Value);
+    }
+}
