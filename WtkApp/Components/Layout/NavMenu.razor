@@ -13,7 +13,7 @@
                 <span class="bi bi-house-door-fill-nav-menu" aria-hidden="true"></span> Übersicht
             </NavLink>
         </div>
-        <details class="nav-group" open>
+        <details class="nav-group" open="@ToggleNavMenu("erfassung")">
             <summary class="nav-link nav-group-summary" onclick="event.stopPropagation();">
                 <span class="bi bi-list-nested-nav-menu" aria-hidden="true"></span> Erfassung
             </summary>
@@ -47,7 +47,7 @@
             </div>
         </details>
 
-        <details class="nav-group">
+        <details class="nav-group" open="@ToggleNavMenu("drucken")">
             <summary class="nav-link nav-group-summary" onclick="event.stopPropagation();">
                 <span class="bi bi-printer-fill-nav-menu" aria-hidden="true"></span> Drucken
             </summary>
@@ -69,3 +69,19 @@
     </nav>
 </div>
 
+@inject NavigationManager NavigationManager
+
+@code{
+    private bool ToggleNavMenu(string me)
+    {
+        var uri = new Uri(NavigationManager.Uri);
+        var path = uri.AbsolutePath.Trim('/');
+
+        return me switch
+        {
+            "drucken" => path is "listen" or "urkunden",
+            "erfassung" => path is "ergebnisse" or "teilnehmer" or "vereine" or "riegen" or "riegenlauf",
+            _ => false
+        };
+    }
+}

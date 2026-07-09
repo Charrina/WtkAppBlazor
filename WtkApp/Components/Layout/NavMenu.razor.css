@@ -83,6 +83,7 @@
     list-style: none;
     user-select: none;
     cursor: pointer;
+    color: white;
 }
 
 .nav-group-summary::-webkit-details-marker {
