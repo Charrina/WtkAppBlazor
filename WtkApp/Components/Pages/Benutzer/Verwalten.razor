@@ -1,0 +1,307 @@
+@page "/benutzer/verwalten"
+@rendermode InteractiveServer
+@layout MainLayout
+
+@using WtkApp.Models
+@inject WtkApp.Services.VeranstaltungsService VeranstaltungsService
+@inject WtkApp.Services.VeranstaltungsDbService VeranstaltungsDbService
+
+<PageTitle>Benutzer verwalten</PageTitle>
+
+<h1>Benutzer verwalten</h1>
+
+@if (isLoading)
+{
+    <p>Lade Benutzer...</p>
+}
+else if (!string.IsNullOrWhiteSpace(loadError))
+{
+    <div class="alert alert-danger">@loadError</div>
+}
+else if (!VeranstaltungsDbService.IsVeranstaltungOpen)
+{
+    <div class="alert alert-warning">Es ist keine Veranstaltung geöffnet.</div>
+}
+else
+{
+    <div class="benutzer-toolbar" role="toolbar" aria-label="Benutzeraktionen">
+        <button type="button"
+                class="btn btn-success button-icon-only"
+                title="Benutzer anlegen"
+                aria-label="Benutzer anlegen"
+                @onclick="OpenCreateModal">
+            <img src="@Assets["icons/user-plus.svg"]" alt="" aria-hidden="true" class="button-icon" />
+        </button>
+
+        <button type="button"
+                class="btn btn-outline-secondary button-icon-only"
+                title="Benutzer bearbeiten"
+                aria-label="Benutzer bearbeiten"
+                @onclick="OpenEditModal"
+                disabled="@(!CanEditOrDelete)">
+            <img src="@Assets["icons/edit.svg"]" alt="" aria-hidden="true" class="button-icon benutzer-icon-dark" />
+        </button>
+
+        <button type="button"
+                class="btn btn-outline-danger button-icon-only"
+                title="Benutzer löschen"
+                aria-label="Benutzer löschen"
+                @onclick="DeleteSelectedAsync"
+                disabled="@(!CanEditOrDelete)">
+            <img src="@Assets["icons/user-x.svg"]" alt="" aria-hidden="true" class="button-icon benutzer-icon-dark" />
+        </button>
+    </div>
+
+    @if (!string.IsNullOrWhiteSpace(actionMessage))
+    {
+        <div class="alert alert-success py-2">@actionMessage</div>
+    }
+
+    @if (!string.IsNullOrWhiteSpace(actionError))
+    {
+        <div class="alert alert-danger py-2">@actionError</div>
+    }
+
+    <div class="table-responsive benutzer-table-shell">
+        <table class="table table-striped table-hover align-middle mb-0 benutzer-table">
+            <thead>
+                <tr>
+                    <th>Benutzername</th>
+                    <th>Rolle</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var benutzer in benutzerListe)
+                {
+                    var isSelected = selectedBenutzerId == benutzer.Id;
+
+                    <tr @onclick="() => SelectBenutzer(benutzer)"
+                        @ondblclick="OpenEditModal"
+                        class="@(isSelected ? "benutzer-selected" : null)">
+                        <td>@benutzer.Benutzername</td>
+                        <td>@benutzer.Rolle</td>
+                    </tr>
+                }
+                @if (benutzerListe.Count == 0)
+                {
+                    <tr>
+                        <td colspan="2" class="text-center text-body-secondary">Keine Benutzer angelegt.</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+}
+
+@if (showEditModal)
+{
+    <div class="modal fade show d-block" tabindex="-1" style="background-color: rgba(0, 0, 0, 0.5);" @onclick="CloseModal">
+        <div class="modal-dialog" @onclick:stopPropagation="true">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title">@(isCreateMode ? "Benutzer anlegen" : "Benutzer bearbeiten")</h5>
+                    <button type="button" class="btn-close" aria-label="Close" @onclick="CloseModal"></button>
+                </div>
+                <div class="modal-body">
+                    @if (!string.IsNullOrWhiteSpace(editError))
+                    {
+                        <div class="alert alert-danger py-2">@editError</div>
+                    }
+
+                    <div class="mb-3">
+                        <label class="form-label">Benutzername</label>
+                        <input class="form-control" @bind="editBenutzer.Benutzername" />
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="form-label">Rolle</label>
+                        <select class="form-select" @bind="editBenutzer.Rolle">
+                            @foreach (var rolle in rollen)
+                            {
+                                <option value="@rolle">@rolle</option>
+                            }
+                        </select>
+                    </div>
+
+                    <div class="mb-0">
+                        <label class="form-label">Optionen</label>
+                        <textarea class="form-control" rows="3" @bind="editBenutzer.Optionen"></textarea>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" @onclick="CloseModal">Abbrechen</button>
+                    <button type="button" class="btn btn-primary" @onclick="SaveModalAsync">@(isCreateMode ? "Anlegen" : "Speichern")</button>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    private readonly List<Benutzer> benutzerListe = [];
+    private readonly NutzerRolle[] rollen = Enum.GetValues<NutzerRolle>();
+    private bool isLoading = true;
+    private string? loadError;
+    private string? actionError;
+    private string? actionMessage;
+    private int? selectedBenutzerId;
+    private bool showEditModal;
+    private bool isCreateMode;
+    private Benutzer editBenutzer = new()
+    {
+        Benutzername = string.Empty,
+        Rolle = NutzerRolle.Kampfrichter,
+        Key = Guid.NewGuid()
+    };
+    private string? editError;
+
+    private bool CanEditOrDelete => selectedBenutzerId.HasValue;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        await LoadDataAsync();
+    }
+
+    private async Task LoadDataAsync()
+    {
+        isLoading = true;
+        loadError = null;
+        actionError = null;
+
+        try
+        {
+            if (!VeranstaltungsDbService.IsVeranstaltungOpen)
+            {
+                benutzerListe.Clear();
+                selectedBenutzerId = null;
+                return;
+            }
+
+            var loaded = VeranstaltungsDbService.LoadBenutzer();
+            benutzerListe.Clear();
+            benutzerListe.AddRange(loaded);
+
+            if (selectedBenutzerId.HasValue && benutzerListe.All(b => b.Id != selectedBenutzerId.Value))
+            {
+                selectedBenutzerId = null;
+            }
+        }
+        catch (Exception ex)
+        {
+            loadError = $"Fehler beim Laden der Benutzer: {ex.Message}";
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private void SelectBenutzer(Benutzer benutzer)
+    {
+        actionError = null;
+        actionMessage = null;
+        selectedBenutzerId = benutzer.Id;
+    }
+
+    private void OpenCreateModal()
+    {
+        actionError = null;
+        actionMessage = null;
+        editError = null;
+        isCreateMode = true;
+        editBenutzer = new Benutzer
+        {
+            Benutzername = string.Empty,
+            Rolle = NutzerRolle.Kampfrichter,
+            Key = Guid.NewGuid(),
+            Optionen = null
+        };
+        showEditModal = true;
+    }
+
+    private void OpenEditModal()
+    {
+        if (!selectedBenutzerId.HasValue)
+        {
+            return;
+        }
+
+        var selected = benutzerListe.FirstOrDefault(b => b.Id == selectedBenutzerId.Value);
+        if (selected is null)
+        {
+            return;
+        }
+
+        actionError = null;
+        actionMessage = null;
+        editError = null;
+        isCreateMode = false;
+        editBenutzer = new Benutzer
+        {
+            Id = selected.Id,
+            Benutzername = selected.Benutzername,
+            Rolle = selected.Rolle,
+            Key = selected.Key,
+            Optionen = selected.Optionen
+        };
+        showEditModal = true;
+    }
+
+    private void CloseModal()
+    {
+        showEditModal = false;
+        editError = null;
+    }
+
+    private async Task SaveModalAsync()
+    {
+        editError = null;
+
+        try
+        {
+            await VeranstaltungsDbService.SaveBenutzerAsync(editBenutzer);
+            selectedBenutzerId = editBenutzer.Id;
+            actionMessage = isCreateMode
+                ? "Benutzer wurde angelegt."
+                : "Benutzer wurde gespeichert.";
+            actionError = null;
+            showEditModal = false;
+            await LoadDataAsync();
+
+            if (selectedBenutzerId == 0)
+            {
+                var created = benutzerListe
+                    .FirstOrDefault(b => string.Equals(b.Benutzername, editBenutzer.Benutzername, StringComparison.OrdinalIgnoreCase));
+
+                selectedBenutzerId = created?.Id;
+            }
+        }
+        catch (Exception ex)
+        {
+            editError = ex.Message;
+        }
+    }
+
+    private async Task DeleteSelectedAsync()
+    {
+        if (!selectedBenutzerId.HasValue)
+        {
+            return;
+        }
+
+        try
+        {
+            await VeranstaltungsDbService.DeleteBenutzerAsync(selectedBenutzerId.Value);
+            actionMessage = "Benutzer wurde gelöscht.";
+            actionError = null;
+            selectedBenutzerId = null;
+            await LoadDataAsync();
+        }
+        catch (Exception ex)
+        {
+            actionError = ex.Message;
+            actionMessage = null;
+        }
+    }
+
+}

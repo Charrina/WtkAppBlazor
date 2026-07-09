@@ -13,6 +13,7 @@ public class VeranstaltungsDbContext : DbContext
     public DbSet<VeranstaltungsMetadatum> Metadaten { get; set; }
     public DbSet<Teilnehmer> Teilnehmer { get; set; }
     public DbSet<Ergebnis> Ergebnisse { get; set; }
+    public DbSet<Benutzer> Benutzer { get; set; }
 
     private readonly string _dbPath;
 
@@ -125,11 +126,50 @@ public class VeranstaltungsDbContext : DbContext
         modelBuilder.Entity<Ergebnis>()
             .HasIndex(e => new { e.PersonId, e.Disziplin })
             .IsUnique();
+
+        // Benutzer-Tabelle
+        modelBuilder.Entity<Benutzer>()
+            .HasKey(b => b.Id);
+
+        modelBuilder.Entity<Benutzer>()
+            .Property(b => b.Benutzername)
+            .IsRequired()
+            .HasMaxLength(100);
+
+        modelBuilder.Entity<Benutzer>()
+            .Property(b => b.Rolle)
+            .IsRequired();
+
+        modelBuilder.Entity<Benutzer>()
+            .Property(b => b.Key)
+            .IsRequired();
+
+        modelBuilder.Entity<Benutzer>()
+            .Property(b => b.Optionen)
+            .HasMaxLength(2000);
+
+        modelBuilder.Entity<Benutzer>()
+            .HasIndex(b => b.Benutzername)
+            .IsUnique();
     }
 
     public void Initialize()
     {
         // Erstellt die Datenbank und Tabellen falls nicht vorhanden
         Database.EnsureCreated();
+
+        // Für bestehende DB-Dateien ohne Migration: Benutzer-Schema sicherstellen.
+        Database.ExecuteSqlRaw(@"
+CREATE TABLE IF NOT EXISTS Benutzer (
+    Id INTEGER NOT NULL CONSTRAINT PK_Benutzer PRIMARY KEY AUTOINCREMENT,
+    Benutzername TEXT NOT NULL,
+    Rolle INTEGER NOT NULL,
+    Key TEXT NOT NULL,
+    Optionen TEXT NULL
+);");
+
+        Database.ExecuteSqlRaw(@"
+CREATE UNIQUE INDEX IF NOT EXISTS IX_Benutzer_Benutzername
+ON Benutzer (Benutzername);");
     }
 }

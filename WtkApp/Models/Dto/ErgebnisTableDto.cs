@@ -7,7 +7,7 @@ public class ErgebnisTableDto
     required public string Verein { get; init; }
     public Dictionary<string, decimal> Ergebnisse { get; private set; } = [];
     public decimal Gesamtpunkte { get; private set; } = 0;
-    public string Jahrgang { get; internal set; }
+    required public string Jahrgang { get; init; }
 
     internal string GetErgebnis(string? disziplin)
     {

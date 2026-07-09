@@ -124,6 +124,7 @@ public class VeranstaltungsDbService : IDisposable
 
         _currentDbPath = dbPath;
         _currentContext = new VeranstaltungsDbContext(dbPath);
+        _currentContext.Initialize();
     }
 
     /// <summary>
@@ -307,6 +308,79 @@ public class VeranstaltungsDbService : IDisposable
 
         _currentContext!.Teilnehmer.Add(newTeilnehmer);
         await _currentContext!.SaveChangesAsync();
+    }
+
+    public List<Benutzer> LoadBenutzer()
+    {
+        EnsureVeranstaltungOpen();
+
+        return _currentContext!.Benutzer
+            .AsNoTracking()
+            .OrderBy(b => b.Benutzername)
+            .ToList();
+    }
+
+    public async Task SaveBenutzerAsync(Benutzer benutzer)
+    {
+        EnsureVeranstaltungOpen();
+
+        if (string.IsNullOrWhiteSpace(benutzer.Benutzername))
+        {
+            throw new ArgumentException("Benutzername darf nicht leer sein.", nameof(benutzer));
+        }
+
+        if (benutzer.Key == Guid.Empty)
+        {
+            benutzer.Key = Guid.NewGuid();
+        }
+
+        benutzer.Benutzername = benutzer.Benutzername.Trim();
+
+        var duplicateExists = await _currentContext!.Benutzer
+            .AnyAsync(b => b.Benutzername == benutzer.Benutzername && b.Id != benutzer.Id);
+
+        if (duplicateExists)
+        {
+            throw new InvalidOperationException($"Benutzer '{benutzer.Benutzername}' existiert bereits.");
+        }
+
+        if (benutzer.Id == 0)
+        {
+            _currentContext.Benutzer.Add(benutzer);
+        }
+        else
+        {
+            var existing = await _currentContext.Benutzer
+                .FirstOrDefaultAsync(b => b.Id == benutzer.Id);
+
+            if (existing is null)
+            {
+                throw new InvalidOperationException($"Benutzer mit Id '{benutzer.Id}' nicht gefunden.");
+            }
+
+            existing.Benutzername = benutzer.Benutzername;
+            existing.Rolle = benutzer.Rolle;
+            existing.Key = benutzer.Key;
+            existing.Optionen = benutzer.Optionen;
+        }
+
+        await _currentContext.SaveChangesAsync();
+    }
+
+    public async Task DeleteBenutzerAsync(int benutzerId)
+    {
+        EnsureVeranstaltungOpen();
+
+        var benutzer = await _currentContext!.Benutzer
+            .FirstOrDefaultAsync(b => b.Id == benutzerId);
+
+        if (benutzer is null)
+        {
+            throw new InvalidOperationException($"Benutzer mit Id '{benutzerId}' nicht gefunden.");
+        }
+
+        _currentContext.Benutzer.Remove(benutzer);
+        await _currentContext.SaveChangesAsync();
     }
 
     public Dictionary<string, decimal> LoadErgebnisse()
