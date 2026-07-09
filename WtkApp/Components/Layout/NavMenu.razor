@@ -20,27 +20,27 @@
 
             <div class="nav-group-items">
                 <div class="nav-item px-3 nav-subitem">
-                    <NavLink class="nav-link" href="ergebnisse">
+                    <NavLink class="nav-link" href="erfassung/ergebnisse">
                         <span class="bi bi-card-list" aria-hidden="true"></span> Ergebnisse
                     </NavLink>
                 </div>
                 <div class="nav-item px-3 nav-subitem">
-                    <NavLink class="nav-link" href="teilnehmer">
+                    <NavLink class="nav-link" href="erfassung/teilnehmer">
                         <span class="bi bi-card-list" aria-hidden="true"></span> Teilnehmer
                     </NavLink>
                 </div>
                 <div class="nav-item px-3 nav-subitem">
-                    <NavLink class="nav-link" href="vereine">
+                    <NavLink class="nav-link" href="erfassung/vereine">
                         <span class="bi bi-card-list" aria-hidden="true"></span> Vereine
                     </NavLink>
                 </div>
                 <div class="nav-item px-3 nav-subitem">
-                    <NavLink class="nav-link" href="riegen">
+                    <NavLink class="nav-link" href="erfassung/riegen">
                         <span class="bi bi-card-list" aria-hidden="true"></span> Riegen
                     </NavLink>
                 </div>
                 <div class="nav-item px-3 nav-subitem">
-                    <NavLink class="nav-link" href="riegenlauf">
+                    <NavLink class="nav-link" href="erfassung/riegenlauf">
                         <span class="bi bi-card-list" aria-hidden="true"></span> Riegenlauf
                     </NavLink>
                 </div>
@@ -54,13 +54,32 @@
 
             <div class="nav-group-items">
                 <div class="nav-item px-3 nav-subitem">
-                    <NavLink class="nav-link" href="listen">
+                    <NavLink class="nav-link" href="drucken/listen">
                         <span class="bi bi-card-list" aria-hidden="true"></span> Listen
                     </NavLink>
                 </div>
                 <div class="nav-item px-3 nav-subitem">
-                    <NavLink class="nav-link" href="urkunden">
+                    <NavLink class="nav-link" href="drucken/urkunden">
                         <span class="bi bi-card-list" aria-hidden="true"></span> Urkunden
+                    </NavLink>
+                </div>
+            </div>
+        </details>
+
+        <details class="nav-group" open="@ToggleNavMenu("benutzer")">
+            <summary class="nav-link nav-group-summary" onclick="event.stopPropagation();">
+                <span class="bi bi-user-fill-nav-menu" aria-hidden="true"></span> Benutzer
+            </summary>
+
+            <div class="nav-group-items">
+                <div class="nav-item px-3 nav-subitem">
+                    <NavLink class="nav-link" href="benutzer/verwalten">
+                        <span class="bi bi-card-list" aria-hidden="true"></span> Verwalten
+                    </NavLink>
+                </div>
+                <div class="nav-item px-3 nav-subitem">
+                    <NavLink class="nav-link" href="benutzer/einladen">
+                        <span class="bi bi-card-list" aria-hidden="true"></span> Einladen
                     </NavLink>
                 </div>
             </div>
@@ -76,12 +95,7 @@
     {
         var uri = new Uri(NavigationManager.Uri);
         var path = uri.AbsolutePath.Trim('/');
-
-        return me switch
-        {
-            "drucken" => path is "listen" or "urkunden",
-            "erfassung" => path is "ergebnisse" or "teilnehmer" or "vereine" or "riegen" or "riegenlauf",
-            _ => false
-        };
+        return path.StartsWith(me, StringComparison.OrdinalIgnoreCase);
+        
     }
 }
