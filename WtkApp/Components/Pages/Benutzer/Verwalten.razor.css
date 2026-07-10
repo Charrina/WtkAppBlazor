@@ -5,6 +5,30 @@
     margin-bottom: 0.75rem;
 }
 
+.benutzer-reachability {
+    margin-bottom: 0.75rem;
+}
+
+.benutzer-reachability-status {
+    display: flex;
+    align-items: baseline;
+    gap: 0.375rem;
+}
+
+.benutzer-reachability-details {
+    margin-top: 0.35rem;
+}
+
+.benutzer-reachability-details > summary {
+    cursor: pointer;
+    user-select: none;
+}
+
+.benutzer-reachability-list {
+    margin-top: 0.5rem;
+    padding-left: 1.25rem;
+}
+
 .benutzer-icon-dark {
     filter: none;
 }

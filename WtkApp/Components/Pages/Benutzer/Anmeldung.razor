@@ -1,0 +1,115 @@
+@page "/benutzer/anmeldung"
+@rendermode InteractiveServer
+
+@using WtkApp.Models
+@inject WtkApp.Services.VeranstaltungsDbService VeranstaltungsDbService
+@inject NavigationManager Navigation
+
+<PageTitle>Benutzer Anmeldung</PageTitle>
+
+@if (isLoading)
+{
+    <div class="container mt-5 text-center">
+        <p>Lädt Benutzerdaten...</p>
+    </div>
+}
+else if (!string.IsNullOrWhiteSpace(error))
+{
+    <div class="container mt-5">
+        <div class="alert alert-danger">
+            <h4 class="alert-heading">Fehler</h4>
+            <p>@error</p>
+        </div>
+    </div>
+}
+else if (benutzer is not null)
+{
+    <div class="container mt-5">
+        <div class="card">
+            <div class="card-body">
+                <h2 class="card-title mb-4">Benutzerinformationen</h2>
+
+                <div class="row mb-3">
+                    <div class="col-md-6">
+                        <div class="mb-3">
+                            <label class="form-label fw-bold">Benutzername:</label>
+                            <p class="form-control-plaintext">@benutzer.Benutzername</p>
+                        </div>
+
+                        <div class="mb-3">
+                            <label class="form-label fw-bold">Rolle:</label>
+                            <p class="form-control-plaintext">@benutzer.Rolle</p>
+                        </div>
+
+                        <div class="mb-3">
+                            <label class="form-label fw-bold">Key:</label>
+                            <p class="form-control-plaintext font-monospace">@benutzer.Key</p>
+                        </div>
+
+                        @if (!string.IsNullOrWhiteSpace(benutzer.Optionen))
+                        {
+                            <div class="mb-3">
+                                <label class="form-label fw-bold">Optionen:</label>
+                                <p class="form-control-plaintext">@benutzer.Optionen</p>
+                            </div>
+                        }
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    [SupplyParameterFromQuery]
+    public string? key { get; set; }
+
+    private Benutzer? benutzer;
+    private bool isLoading = true;
+    private string? error;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (string.IsNullOrWhiteSpace(key))
+        {
+            error = "Kein Benutzer-Key angegeben.";
+            isLoading = false;
+            return;
+        }
+
+        try
+        {
+            if (!Guid.TryParse(key, out var keyGuid))
+            {
+                error = "Der Benutzer-Key ist ungültig.";
+                isLoading = false;
+                return;
+            }
+
+            if (!VeranstaltungsDbService.IsVeranstaltungOpen)
+            {
+                error = "Es ist keine Veranstaltung geöffnet.";
+                isLoading = false;
+                return;
+            }
+
+            var benutzer_list = VeranstaltungsDbService.LoadBenutzer();
+            benutzer = benutzer_list.FirstOrDefault(b => b.Key == keyGuid);
+
+            if (benutzer is null)
+            {
+                error = "Benutzer mit diesem Key nicht gefunden.";
+                isLoading = false;
+                return;
+            }
+        }
+        catch (Exception ex)
+        {
+            error = $"Fehler beim Laden des Benutzers: {ex.Message}";
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+}

@@ -12,6 +12,7 @@ builder.Services.AddScoped<WtkApp.Models.Dto.WtkCreateState>();
 builder.Services.AddSingleton<WtkApp.Services.FileService>();
 builder.Services.AddSingleton<WtkApp.Services.VeranstaltungsDbService>();
 builder.Services.AddSingleton<WtkApp.Services.AutoRiegenEinteilung>();
+builder.Services.AddSingleton<WtkApp.Services.ReachabilityService>();
 
 var fileService = new FileService();
 Directory.CreateDirectory(fileService.AppDataPath);
@@ -25,10 +26,14 @@ builder.Services.AddScoped<WtkApp.Services.Data.AppDataRepo>();
 builder.Services.AddScoped<WtkApp.Services.RiegenlaufService>();
 builder.Services.AddScoped<WtkApp.Services.RiegenlaufPdfService>();
 builder.Services.AddScoped<WtkApp.Services.TeilnehmerlistenService>();
+builder.Services.AddScoped<WtkApp.Services.QrCodeService>();
 
 builder.Services.AddSingleton<WtkApp.Services.VeranstaltungsService>();
 
 var app = builder.Build();
+app.Urls.Clear();
+app.Urls.Add("http://*:80");
+
 
 // Configure the HTTP request pipeline.
 if (!app.Environment.IsDevelopment())

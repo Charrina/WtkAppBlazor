@@ -5,6 +5,10 @@
 @using WtkApp.Models
 @inject WtkApp.Services.VeranstaltungsService VeranstaltungsService
 @inject WtkApp.Services.VeranstaltungsDbService VeranstaltungsDbService
+@inject WtkApp.Services.ReachabilityService ReachabilityInfoService
+@inject WtkApp.Services.QrCodeService QrCodeService
+@inject NavigationManager Navigation
+@inject IJSRuntime JS
 
 <PageTitle>Benutzer verwalten</PageTitle>
 
@@ -24,6 +28,38 @@ else if (!VeranstaltungsDbService.IsVeranstaltungOpen)
 }
 else
 {
+    @if (!string.IsNullOrWhiteSpace(reachabilityError))
+    {
+        <div class="alert alert-warning">@reachabilityError</div>
+    }
+    else if (reachabilityInfo is not null)
+    {
+        <div class="alert @(reachabilityInfo.ReachableUrls.Count > 0 ? "alert-info" : "alert-warning") benutzer-reachability">
+            <details class="benutzer-reachability-details">
+                <summary>Erreichbarkeit im lokalen Netzwerk:@(reachabilityInfo.ReachableUrls.Count > 0 ? "Erreichbar" : "Nicht erreichbar")</summary>
+                <div class="mt-2">Rechnername: @reachabilityInfo.HostName</div>
+
+                @if (reachabilityInfo.ReachableUrls.Count > 0)
+                {
+                    <ul class="mb-0 benutzer-reachability-list">
+                        @foreach (var endpoint in reachabilityInfo.ReachableUrls)
+                        {
+                            <li><span class="fw-semibold">@endpoint.Label:</span> <a href="@endpoint.Url" target="_blank" rel="noreferrer">@endpoint.Url</a></li>
+                        }
+                    </ul>
+                }
+                else
+                {
+                    <div class="mb-1">Aktuell ist die App nur lokal gebunden und damit im LAN nicht direkt erreichbar.</div>
+                    @if (reachabilityInfo.ServerAddresses.Count > 0)
+                    {
+                        <div class="small text-body-secondary">Aktive Bindings: @string.Join(", ", reachabilityInfo.ServerAddresses)</div>
+                    }
+                }
+            </details>
+        </div>
+    }
+
     <div class="benutzer-toolbar" role="toolbar" aria-label="Benutzeraktionen">
         <button type="button"
                 class="btn btn-success button-icon-only"
@@ -68,6 +104,8 @@ else
                 <tr>
                     <th>Benutzername</th>
                     <th>Rolle</th>
+                    <th>QR-Code</th>
+                    <th>Optionen</th>
                 </tr>
             </thead>
             <tbody>
@@ -80,12 +118,27 @@ else
                         class="@(isSelected ? "benutzer-selected" : null)">
                         <td>@benutzer.Benutzername</td>
                         <td>@benutzer.Rolle</td>
+                        <td>
+                            @{
+                                var qrSvg = GenerateQRCodeSvg(benutzer.Key);
+                            }
+                            @if (!string.IsNullOrEmpty(qrSvg))
+                            {
+                                <div style="width: 80px; height: 80px; cursor: pointer;" 
+                                     title="QR-Code anzeigen"
+                                     @onclick="() => OpenQrModal(benutzer)"
+                                     @onclick:stopPropagation="true">
+                                    @((MarkupString)qrSvg)
+                                </div>
+                            }
+                        </td>
+                        <td>@benutzer.Optionen</td>
                     </tr>
                 }
                 @if (benutzerListe.Count == 0)
                 {
                     <tr>
-                        <td colspan="2" class="text-center text-body-secondary">Keine Benutzer angelegt.</td>
+                        <td colspan="4" class="text-center text-body-secondary">Keine Benutzer angelegt.</td>
                     </tr>
                 }
             </tbody>
@@ -137,6 +190,49 @@ else
     </div>
 }
 
+@if (showQrModal && selectedQrBenutzer is not null)
+{
+    var qrSvg = GenerateQRCodeSvg(selectedQrBenutzer.Key);
+    <div class="modal fade show d-block" tabindex="-1" style="background-color: rgba(0, 0, 0, 0.5);" @onclick="CloseQrModal">
+        <div class="modal-dialog modal-dialog-centered" @onclick:stopPropagation="true">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title">@selectedQrBenutzer.Benutzername</h5>
+                    <button type="button" class="btn-close" aria-label="Close" @onclick="CloseQrModal"></button>
+                </div>
+                <div class="modal-body text-center">
+                    @if (!string.IsNullOrEmpty(qrSvg))
+                    {
+                        <div style="width: 200px; height: 200px; margin: 0 auto; padding: 10px;">
+                            @((MarkupString)qrSvg)
+                        </div>
+                    }
+                    @if (!string.IsNullOrWhiteSpace(qrCopyMessage))
+                    {
+                        <div class="alert alert-info py-2 mt-3 mb-0">@qrCopyMessage</div>
+                    }
+                </div>
+                <div class="modal-footer gap-2 justify-content-center">
+                    <button type="button" 
+                            class="btn btn-outline-secondary button-icon-only" 
+                            title="URL in Zwischenablage kopieren"
+                            aria-label="URL in Zwischenablage kopieren"
+                            @onclick="CopyQrToClipboard">
+                        <img src="@Assets["icons/clipboard.svg"]" alt="" aria-hidden="true" class="button-icon benutzer-icon-dark" />
+                    </button>
+                    <button type="button" 
+                            class="btn btn-outline-secondary button-icon-only" 
+                            title="Neuer Key generieren"
+                            aria-label="Neuer Key generieren"
+                            @onclick="GenerateNewKeyAsync">
+                        <img src="@Assets["icons/refresh-cw.svg"]" alt="" aria-hidden="true" class="button-icon benutzer-icon-dark" />
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
 @code {
     private readonly List<Benutzer> benutzerListe = [];
     private readonly NutzerRolle[] rollen = Enum.GetValues<NutzerRolle>();
@@ -154,6 +250,11 @@ else
         Key = Guid.NewGuid()
     };
     private string? editError;
+    private WtkApp.Services.ReachabilityService.ReachabilityInfo? reachabilityInfo;
+    private string? reachabilityError;
+    private bool showQrModal;
+    private Benutzer? selectedQrBenutzer;
+    private string? qrCopyMessage;
 
     private bool CanEditOrDelete => selectedBenutzerId.HasValue;
 
@@ -167,6 +268,33 @@ else
         isLoading = true;
         loadError = null;
         actionError = null;
+        reachabilityError = null;
+
+        try
+        {
+            reachabilityInfo = ReachabilityInfoService.GetCurrentInfo();
+
+            if (!VeranstaltungsDbService.IsVeranstaltungOpen)
+            {
+                benutzerListe.Clear();
+                selectedBenutzerId = null;
+                return;
+            }
+
+            var loaded = VeranstaltungsDbService.LoadBenutzer();
+            benutzerListe.Clear();
+            benutzerListe.AddRange(loaded);
+
+            if (selectedBenutzerId.HasValue && benutzerListe.All(b => b.Id != selectedBenutzerId.Value))
+            {
+                selectedBenutzerId = null;
+            }
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            reachabilityInfo = null;
+            reachabilityError = $"Netzwerkdaten konnten nicht gelesen werden: {ex.Message}";
+        }
 
         try
         {
@@ -301,6 +429,66 @@ else
         {
             actionError = ex.Message;
             actionMessage = null;
+        }
+    }
+
+    private string GenerateQRCodeSvg(Guid key)
+    {
+        var url = $"{Navigation.BaseUri}benutzer/anmeldung?key={key}";
+        return QrCodeService.GenerateQRCodeSvg(url, moduleSize: 10, darkColor: "#000000", lightColor: "#FFFFFF");
+    }
+
+    private void OpenQrModal(Benutzer benutzer)
+    {
+        selectedQrBenutzer = benutzer;
+        qrCopyMessage = null;
+        showQrModal = true;
+    }
+
+    private void CloseQrModal()
+    {
+        showQrModal = false;
+        selectedQrBenutzer = null;
+        qrCopyMessage = null;
+    }
+
+    private async Task CopyQrToClipboard()
+    {
+        if (selectedQrBenutzer is null)
+            return;
+
+        try
+        {
+            var url = $"{Navigation.BaseUri}benutzer/anmeldung?key={selectedQrBenutzer.Key}";
+            await JS.InvokeVoidAsync("navigator.clipboard.writeText", url);
+            qrCopyMessage = "URL in Zwischenablage kopiert!";
+        }
+        catch
+        {
+            qrCopyMessage = "Fehler beim Kopieren.";
+        }
+    }
+
+    private async Task GenerateNewKeyAsync()
+    {
+        if (selectedQrBenutzer is null)
+            return;
+
+        try
+        {
+            var benutzer = benutzerListe.FirstOrDefault(b => b.Id == selectedQrBenutzer.Id);
+            if (benutzer is null)
+                return;
+
+            benutzer.Key = Guid.NewGuid();
+            await VeranstaltungsDbService.SaveBenutzerAsync(benutzer);
+            selectedQrBenutzer = benutzer;
+            qrCopyMessage = "Neuer Key generiert!";
+            await LoadDataAsync();
+        }
+        catch (Exception ex)
+        {
+            qrCopyMessage = $"Fehler: {ex.Message}";
         }
     }
 
