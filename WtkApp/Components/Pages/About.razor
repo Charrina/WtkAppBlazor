@@ -1,7 +1,10 @@
 @page "/about"
+@layout LimitedNavMainLayout
 @using System.Reflection
+@using Microsoft.AspNetCore.Components.Authorization
 @inject WtkApp.Services.FileService FileService
 @inject WtkApp.Services.VeranstaltungsService VeranstaltungsService
+@attribute [AllowAnonymous]
 
 <PageTitle>About</PageTitle>
 
@@ -12,8 +15,10 @@
 	<dt class="col-sm-3">Version</dt>
 	<dd class="col-sm-9">@AppVersion</dd>
 
-	<dt class="col-sm-3">AppDbPath</dt>
-	<dd class="col-sm-9">@FileService.AppDbPath</dd>
+	<AuthorizeView Roles="Admin">
+		<dt class="col-sm-3">AppDbPath</dt>
+		<dd class="col-sm-9">@FileService.AppDbPath</dd>
+	</AuthorizeView>
 </dl>
 
 <h2 class="mt-4">2. Aktuell geladene Veranstaltung</h2>
@@ -34,8 +39,10 @@ else
 		<dt class="col-sm-3">Datum</dt>
 		<dd class="col-sm-9">@VeranstaltungsService.CurrentVeranstaltung.ShortDate</dd>
 
-		<dt class="col-sm-3">Dateipfad</dt>
-		<dd class="col-sm-9">@VeranstaltungsService.CurrentVeranstaltung.VeranstaltungsDbPath</dd>
+		<AuthorizeView Roles="Admin">
+			<dt class="col-sm-3">Dateipfad</dt>
+			<dd class="col-sm-9">@VeranstaltungsService.CurrentVeranstaltung.VeranstaltungsDbPath</dd>
+		</AuthorizeView>
 	</dl>
 }
 
