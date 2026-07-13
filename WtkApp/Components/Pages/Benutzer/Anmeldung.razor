@@ -1,5 +1,6 @@
 @page "/benutzer/anmeldung"
 @rendermode InteractiveServer
+@attribute [AllowAnonymous]
 
 @using WtkApp.Models
 @inject WtkApp.Services.VeranstaltungsDbService VeranstaltungsDbService
@@ -70,22 +71,23 @@ else if (benutzer is not null)
 
     protected override async Task OnInitializedAsync()
     {
+        //fall1 gar kein key
         if (string.IsNullOrWhiteSpace(key))
         {
-            error = "Kein Benutzer-Key angegeben.";
-            isLoading = false;
+            Navigation.NavigateTo("/dashboard/visitors", replace: true);
             return;
         }
 
         try
         {
+            //fall2 key ist kein gueltiger guid
             if (!Guid.TryParse(key, out var keyGuid))
             {
-                error = "Der Benutzer-Key ist ungültig.";
-                isLoading = false;
+                Navigation.NavigateTo("/dashboard/visitors", replace: true);
                 return;
             }
 
+            //fall3 keine geoeffnete veranstaltung
             if (!VeranstaltungsDbService.IsVeranstaltungOpen)
             {
                 error = "Es ist keine Veranstaltung geöffnet.";
@@ -96,10 +98,17 @@ else if (benutzer is not null)
             var benutzer_list = VeranstaltungsDbService.LoadBenutzer();
             benutzer = benutzer_list.FirstOrDefault(b => b.Key == keyGuid);
 
+            //fall4 kein benutzer mit diesem key
             if (benutzer is null)
             {
-                error = "Benutzer mit diesem Key nicht gefunden.";
-                isLoading = false;
+                Navigation.NavigateTo("/dashboard/visitors", replace: true);
+                return;
+            }
+
+            //fall5 kampfrichter benutzer gefunden, weiterleiten auf die Kampfrichterseite
+            if (benutzer.Rolle == NutzerRolle.Kampfrichter)
+            {
+                Navigation.NavigateTo("/benutzer/kampfrichter", replace: true);
                 return;
             }
         }
