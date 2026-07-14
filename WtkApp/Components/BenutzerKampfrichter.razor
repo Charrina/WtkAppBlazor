@@ -103,6 +103,7 @@ else
     private bool isLoading = true;
     private string? loadError;
     private List<DisziplinOption> disziplinen = [];
+    private Dictionary<int, string> disziplinFormatById = [];
     private List<int> riegen = [];
     private List<Teilnehmer> alleTeilnehmer = [];
     private Dictionary<string, string> ergebnisWerte = [];
@@ -142,6 +143,7 @@ else
                         disziplinen = disziplinenData
                             .Select(d => new DisziplinOption(d.Id, d.Name ?? string.Empty))
                             .ToList();
+                        disziplinFormatById = disziplinenData.ToDictionary(d => d.Id, d => d.Format ?? "00.00");
                     }
                 }
             }
@@ -158,6 +160,14 @@ else
                             disziplinen = parsed;
                     }
                     catch { /* ungültiges JSON */ }
+                }
+
+                // Lade Formate für die Disziplinen
+                var allDisziplinIds = disziplinen.Select(d => d.Id).ToList();
+                if (allDisziplinIds.Count > 0)
+                {
+                    var disziplinenData = await AppDataRepo.GetDisziplinenByIdsAsync(allDisziplinIds);
+                    disziplinFormatById = disziplinenData.ToDictionary(d => d.Id, d => d.Format ?? "00.00");
                 }
             }
 
@@ -248,22 +258,27 @@ else
             return;
 
         var rawValue = GetErgebnisValue(personId, disziplinName);
+        var format = GetDisziplinFormat();
 
-        if (string.IsNullOrWhiteSpace(rawValue))
+        try
         {
-            await VeranstaltungsDbService.SaveErgebnisAsync(personId, disziplinName, null);
-            return;
+            var displayValue = await VeranstaltungsDbService.SaveErgebnisAsync(personId, disziplinName, rawValue, format);
+            var key = BuildErgebnisKey(personId, disziplinName);
+            ergebnisWerte[key] = displayValue;
         }
+        catch
+        {
+            // Bei Fehler: leeren Wert zurücksetzen
+            var key = BuildErgebnisKey(personId, disziplinName);
+            ergebnisWerte[key] = string.Empty;
+        }
+    }
 
-        if (!decimal.TryParse(rawValue, System.Globalization.CultureInfo.InvariantCulture, out var numericValue))
-            return;
-
-        if (numericValue < 0m || numericValue > 20m)
-            return;
-
-        await VeranstaltungsDbService.SaveErgebnisAsync(personId, disziplinName, numericValue);
-        var key = BuildErgebnisKey(personId, disziplinName);
-        ergebnisWerte[key] = FormatStoredValueForDisplay(numericValue.ToString());
+    private string? GetDisziplinFormat()
+    {
+        if (selectedDisziplinId <= 0 || !disziplinFormatById.TryGetValue(selectedDisziplinId, out var format))
+            return null;
+        return format;
     }
 
     private static string BuildErgebnisKey(string personId, string disziplinName)

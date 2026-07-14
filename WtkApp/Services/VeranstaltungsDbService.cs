@@ -1,6 +1,7 @@
 using WtkApp.Models;
 using WtkApp.Models.Dto;
 using WtkApp.Services.Data;
+using WtkApp.Extensions;
 using Microsoft.EntityFrameworkCore;
 
 namespace WtkApp.Services;
@@ -425,49 +426,65 @@ public class VeranstaltungsDbService : IDisposable
                 StringComparer.OrdinalIgnoreCase);
     }
 
-    public async Task SaveErgebnisAsync(string personId, string disziplin, decimal? wert)
+    public async Task<string> SaveErgebnisAsync(string personId, string disziplin, string? wert, string? format = null)
     {
         EnsureVeranstaltungOpen();
 
         if (string.IsNullOrWhiteSpace(personId) || string.IsNullOrWhiteSpace(disziplin))
         {
-            return;
+            return string.Empty;
         }
 
         var existing = await _currentContext!.Ergebnisse
             .FirstOrDefaultAsync(e => e.PersonId == personId && e.Disziplin == disziplin);
 
-        if (!wert.HasValue)
+        // Wenn wert leer/null: löschen und leeren String zurückgeben
+        if (string.IsNullOrWhiteSpace(wert))
         {
             if (existing is not null)
             {
                 _currentContext.Ergebnisse.Remove(existing);
                 await _currentContext.SaveChangesAsync();
             }
-
-            return;
+            return string.Empty;
         }
 
-        if (wert.Value < 0m || wert.Value > 20m)
+        // Normalisierung und Parsing
+        var normalizedValue = wert;
+        if (!string.IsNullOrWhiteSpace(format) && !wert.TryNormalizeByFormat(format, out normalizedValue))
         {
-            throw new ArgumentOutOfRangeException(nameof(wert), "Ergebniswert muss zwischen 0 und 20 liegen.");
+            throw new ArgumentException($"Eingabe '{wert}' passt nicht zum Format {format}.");
         }
 
+        if (!normalizedValue.TryParseNormalizedDecimal(out var numericValue))
+        {
+            throw new ArgumentException($"Eingabe '{normalizedValue}' konnte nicht als Zahl gelesen werden.");
+        }
+
+        if (numericValue < 0m || numericValue > 20m)
+        {
+            throw new ArgumentOutOfRangeException(nameof(numericValue), "Ergebniswert muss zwischen 0 und 20 liegen.");
+        }
+
+        // Speichern
         if (existing is null)
         {
             _currentContext.Ergebnisse.Add(new Ergebnis
             {
                 PersonId = personId,
                 Disziplin = disziplin,
-                Wert = wert.Value
+                Wert = numericValue
             });
         }
         else
         {
-            existing.Wert = wert.Value;
+            existing.Wert = numericValue;
         }
 
         await _currentContext.SaveChangesAsync();
+
+        // Formatierter Rückgabewert
+        return numericValue.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture);
     }
 
     /// <summary>

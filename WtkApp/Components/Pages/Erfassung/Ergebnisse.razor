@@ -424,35 +424,25 @@ List<int>>(StringComparer.OrdinalIgnoreCase);
         var key = BuildErgebnisKey(personId, disziplinName);
         var rawValue = GetErgebnisValue(personId, disziplinName);
 
-        if (string.IsNullOrWhiteSpace(rawValue))
+        try
         {
-            await VeranstaltungsDbService.SaveErgebnisAsync(personId, disziplinName, null);
-            SetErgebnisValue(personId, disziplinName, string.Empty);
+            var format = disziplinFormatByName.TryGetValue(disziplinName, out var f) ? f : null;
+            var displayValue = await VeranstaltungsDbService.SaveErgebnisAsync(personId, disziplinName, rawValue, format);
+            SetErgebnisValue(personId, disziplinName, displayValue);
             ergebnisValidationError = null;
-            return;
         }
-
-        var normalizedValue = rawValue;
-        if (disziplinFormatByName.TryGetValue(disziplinName, out var format) && !string.IsNullOrWhiteSpace(format))
+        catch (ArgumentOutOfRangeException ex)
         {
-            if (!rawValue.TryNormalizeByFormat(format, out normalizedValue))
-            {
-                ergebnisValidationError = $"Eingabe '{rawValue}' passt nicht zum Format fuer {disziplinName}.";
-                return;
-            }
+            ergebnisValidationError = ex.Message;
         }
-
-        if (!normalizedValue.TryParseNormalizedDecimal(out var numericValue))
+        catch (ArgumentException ex)
         {
-            ergebnisValidationError = $"Eingabe '{normalizedValue}' konnte nicht als Zahl gelesen werden.";
-            return;
+            ergebnisValidationError = ex.Message;
         }
-
-        await VeranstaltungsDbService.SaveErgebnisAsync(personId, disziplinName, numericValue);
-
-        var normalizedDisplay = FormatStoredValueForDisplay(key, numericValue);
-        SetErgebnisValue(personId, disziplinName, normalizedDisplay);
-        ergebnisValidationError = null;
+        catch (Exception ex)
+        {
+            ergebnisValidationError = $"Fehler beim Speichern: {ex.Message}";
+        }
     }
 
     private Task ReloadErgebnisseFromDbForCurrentSearchAsync()
