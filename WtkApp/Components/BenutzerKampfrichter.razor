@@ -3,10 +3,278 @@
 @layout LimitedNavMainLayout
 @attribute [Authorize(Roles = "Admin,Leitung,Kampfrichter")]
 
+@using WtkApp.Models
+@using System.Text.Json
+@using Microsoft.AspNetCore.Components.Authorization
+@using System.Security.Claims
+@inject WtkApp.Services.VeranstaltungsDbService VeranstaltungsDbService
+@inject WtkApp.Services.VeranstaltungsService VeranstaltungsService
+@inject WtkApp.Services.Data.AppDataRepo AppDataRepo
+@inject AuthenticationStateProvider AuthenticationStateProvider
+
 <PageTitle>Kampfrichter</PageTitle>
 
 <h1>Kampfrichter</h1>
 
-<div class="alert alert-info">
-    Die Seite "Benutzer Kampfrichter" ist angelegt.
-</div>
+@if (isLoading)
+{
+    <p>Lade Daten...</p>
+}
+else if (!string.IsNullOrWhiteSpace(loadError))
+{
+    <div class="alert alert-danger">@loadError</div>
+}
+else
+{
+    <div class="row g-3 mb-3">
+        <div class="col-md-6">
+            <label class="form-label fw-semibold">Disziplin</label>
+            <select class="form-select" value="@selectedDisziplinId" @onchange="OnDisziplinChanged">
+                <option value="0">-- Disziplin wählen --</option>
+                @foreach (var d in disziplinen)
+                {
+                    <option value="@d.Id">@d.Name</option>
+                }
+            </select>
+        </div>
+        <div class="col-md-6">
+            <label class="form-label fw-semibold">Riege</label>
+            <select class="form-select" value="@selectedRiege" @onchange="OnRiegeChanged">
+                <option value="0">-- Riege wählen --</option>
+                @foreach (var r in riegen)
+                {
+                    <option value="@r">Riege @r</option>
+                }
+            </select>
+        </div>
+    </div>
+
+    @if (selectedRiege > 0)
+    {
+        var riegeTeilnehmer = alleTeilnehmer.Where(t => t.Riege == selectedRiege).OrderBy(t => t.Startnummer).ToList();
+
+        <h5>Teilnehmer – Riege @selectedRiege</h5>
+
+        @if (riegeTeilnehmer.Count == 0)
+        {
+            <div class="text-body-secondary">Keine Teilnehmer in dieser Riege.</div>
+        }
+        else
+        {
+            <div class="table-responsive">
+                <table class="table table-striped table-hover align-middle mb-0">
+                    <thead>
+                        <tr>
+                            <th>#</th>
+                            <th>Name</th>
+                            <th>Wert</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var t in riegeTeilnehmer)
+                        {
+                            <tr>
+                                <td>@t.Startnummer</td>
+                                <td>@t.Name, @t.Vorname</td>
+                                <td class="p-0">
+                                    @if (selectedDisziplinId > 0)
+                                    {
+                                        var disziplin = disziplinen.FirstOrDefault(d => d.Id == selectedDisziplinId);
+                                        <input type="text" class="form-control form-control-sm border w-100"
+                                               inputmode="decimal"
+                                               style="border: 1px solid #999; border-radius: 0;"
+                                               value="@GetErgebnisValue(t.PersonID, disziplin?.Name)"
+                                               @oninput="e => SetErgebnisValue(t.PersonID, disziplin?.Name, e.Value?.ToString())"
+                                               @onblur="async _ => await SaveErgebnisAsync(t.PersonID, disziplin?.Name)" />
+                                    }
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+    }
+}
+
+@code {
+    private record DisziplinOption(int Id, string Name);
+
+    private bool isLoading = true;
+    private string? loadError;
+    private List<DisziplinOption> disziplinen = [];
+    private List<int> riegen = [];
+    private List<Teilnehmer> alleTeilnehmer = [];
+    private Dictionary<string, string> ergebnisWerte = [];
+    private int selectedDisziplinId;
+    private int selectedRiege;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            if (!VeranstaltungsDbService.IsVeranstaltungOpen)
+            {
+                loadError = "Es ist keine Veranstaltung geöffnet.";
+                return;
+            }
+
+            var authState = await AuthenticationStateProvider.GetAuthenticationStateAsync();
+            var userRole = authState.User.FindFirst(ClaimTypes.Role)?.Value;
+            var idClaim = authState.User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+
+            // Wenn Admin oder Leitung: alle Disziplinen laden
+            if (string.Equals(userRole, NutzerRolle.Admin.ToString(), StringComparison.Ordinal) ||
+                string.Equals(userRole, NutzerRolle.Leitung.ToString(), StringComparison.Ordinal))
+            {
+                var veranstaltung = VeranstaltungsService.CurrentVeranstaltung;
+                if (veranstaltung?.VeranstaltungsDefinitionId is int defId)
+                {
+                    var definitions = await AppDataRepo.GetVeranstaltungsDefinitionenAsync();
+                    var definition = definitions.FirstOrDefault(d => d.Id == defId);
+                    if (definition is not null)
+                    {
+                        var allDisziplinIds = definition.Wettkaempfe
+                            .SelectMany(w => w.Disziplinen)
+                            .Distinct()
+                            .ToList();
+                        var disziplinenData = await AppDataRepo.GetDisziplinenByIdsAsync(allDisziplinIds);
+                        disziplinen = disziplinenData
+                            .Select(d => new DisziplinOption(d.Id, d.Name ?? string.Empty))
+                            .ToList();
+                    }
+                }
+            }
+            // Wenn Kampfrichter: nur zugeordnete Disziplinen
+            else if (int.TryParse(idClaim, out var benutzerId))
+            {
+                var benutzer = VeranstaltungsDbService.LoadBenutzerById(benutzerId);
+                if (benutzer is not null && !string.IsNullOrWhiteSpace(benutzer.Optionen))
+                {
+                    try
+                    {
+                        var parsed = JsonSerializer.Deserialize<List<DisziplinOption>>(benutzer.Optionen);
+                        if (parsed is not null)
+                            disziplinen = parsed;
+                    }
+                    catch { /* ungültiges JSON */ }
+                }
+            }
+
+            alleTeilnehmer = VeranstaltungsDbService.LoadTeilnehmer();
+            riegen = alleTeilnehmer
+                .Where(t => t.Riege > 0)
+                .Select(t => t.Riege)
+                .Distinct()
+                .OrderBy(r => r)
+                .ToList();
+        }
+        catch (Exception ex)
+        {
+            loadError = $"Fehler beim Laden: {ex.Message}";
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private async Task OnDisziplinChanged(ChangeEventArgs e)
+    {
+        if (int.TryParse(e.Value?.ToString(), out var diszId))
+        {
+            selectedDisziplinId = diszId;
+            await LoadErgebnisseAsync();
+        }
+    }
+
+    private async Task OnRiegeChanged(ChangeEventArgs e)
+    {
+        if (int.TryParse(e.Value?.ToString(), out var riege))
+        {
+            selectedRiege = riege;
+            await LoadErgebnisseAsync();
+        }
+    }
+
+    private async Task LoadErgebnisseAsync()
+    {
+        ergebnisWerte.Clear();
+        if (selectedDisziplinId <= 0 || selectedRiege <= 0)
+            return;
+
+        var disziplin = disziplinen.FirstOrDefault(d => d.Id == selectedDisziplinId);
+        if (disziplin is null)
+            return;
+
+        var riegeTeilnehmer = alleTeilnehmer
+            .Where(t => t.Riege == selectedRiege)
+            .Select(t => t.PersonID)
+            .ToList();
+
+        if (riegeTeilnehmer.Count == 0)
+            return;
+
+        var ergebnisse = VeranstaltungsDbService.LoadErgebnisseByPersonIds(riegeTeilnehmer);
+        foreach (var kvp in ergebnisse)
+        {
+            ergebnisWerte[kvp.Key] = FormatStoredValueForDisplay(kvp.Value.ToString());
+        }
+
+        await InvokeAsync(StateHasChanged);
+    }
+
+    private string GetErgebnisValue(string personId, string? disziplinName)
+    {
+        if (string.IsNullOrWhiteSpace(personId) || string.IsNullOrWhiteSpace(disziplinName))
+            return string.Empty;
+
+        var key = BuildErgebnisKey(personId, disziplinName);
+        return ergebnisWerte.TryGetValue(key, out var value) ? value : string.Empty;
+    }
+
+    private void SetErgebnisValue(string personId, string? disziplinName, string? value)
+    {
+        if (string.IsNullOrWhiteSpace(personId) || string.IsNullOrWhiteSpace(disziplinName))
+            return;
+
+        var key = BuildErgebnisKey(personId, disziplinName);
+        ergebnisWerte[key] = value ?? string.Empty;
+    }
+
+    private async Task SaveErgebnisAsync(string personId, string? disziplinName)
+    {
+        if (string.IsNullOrWhiteSpace(personId) || string.IsNullOrWhiteSpace(disziplinName))
+            return;
+
+        var rawValue = GetErgebnisValue(personId, disziplinName);
+
+        if (string.IsNullOrWhiteSpace(rawValue))
+        {
+            await VeranstaltungsDbService.SaveErgebnisAsync(personId, disziplinName, null);
+            return;
+        }
+
+        if (!decimal.TryParse(rawValue, System.Globalization.CultureInfo.InvariantCulture, out var numericValue))
+            return;
+
+        if (numericValue < 0m || numericValue > 20m)
+            return;
+
+        await VeranstaltungsDbService.SaveErgebnisAsync(personId, disziplinName, numericValue);
+        var key = BuildErgebnisKey(personId, disziplinName);
+        ergebnisWerte[key] = FormatStoredValueForDisplay(numericValue.ToString());
+    }
+
+    private static string BuildErgebnisKey(string personId, string disziplinName)
+    {
+        return $"{personId}::{disziplinName}";
+    }
+
+    private static string FormatStoredValueForDisplay(string value)
+    {
+        if (string.IsNullOrWhiteSpace(value) || !decimal.TryParse(value, System.Globalization.CultureInfo.InvariantCulture, out var d))
+            return string.Empty;
+        return d.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture);
+    }
+}

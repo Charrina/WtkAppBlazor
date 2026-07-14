@@ -94,7 +94,7 @@ app.Use(async (context, next) =>
                     || !string.Equals(currentName, benutzer.Benutzername, StringComparison.Ordinal)
                     || !string.Equals(currentRole, targetRole, StringComparison.Ordinal))
                 {
-                    await SignInAsync(context, benutzer.Benutzername, targetRole);
+                    await SignInAsync(context, benutzer.Benutzername, targetRole, benutzer.Id);
                 }
             }
         }
@@ -108,7 +108,7 @@ app.Use(async (context, next) =>
             var benutzer = dbService.LoadBenutzer().FirstOrDefault(x => x.Key == parsedKey);
             if (benutzer is not null)
             {
-                await SignInAsync(context, benutzer.Benutzername, benutzer.Rolle.ToString());
+                await SignInAsync(context, benutzer.Benutzername, benutzer.Rolle.ToString(), benutzer.Id);
             }
         }
     }
@@ -139,13 +139,16 @@ static bool IsLocalhostRequest(HttpRequest request)
     return request.Host.Host.Equals("::1", StringComparison.OrdinalIgnoreCase);
 }
 
-static async Task SignInAsync(HttpContext context, string username, string role)
+static async Task SignInAsync(HttpContext context, string username, string role, int? benutzerId = null)
 {
     var claims = new List<Claim>
     {
         new(ClaimTypes.Name, username),
         new(ClaimTypes.Role, role)
     };
+
+    if (benutzerId.HasValue)
+        claims.Add(new Claim(ClaimTypes.NameIdentifier, benutzerId.Value.ToString()));
 
     var identity = new ClaimsIdentity(claims, AuthScheme);
     var principal = new ClaimsPrincipal(identity);

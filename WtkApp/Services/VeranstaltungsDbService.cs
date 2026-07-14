@@ -320,6 +320,15 @@ public class VeranstaltungsDbService : IDisposable
             .ToList();
     }
 
+    public Benutzer? LoadBenutzerById(int benutzerId)
+    {
+        EnsureVeranstaltungOpen();
+
+        return _currentContext!.Benutzer
+            .AsNoTracking()
+            .FirstOrDefault(b => b.Id == benutzerId);
+    }
+
     public async Task SaveBenutzerAsync(Benutzer benutzer)
     {
         EnsureVeranstaltungOpen();
