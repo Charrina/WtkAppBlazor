@@ -80,7 +80,7 @@ else
                                     @if (selectedDisziplinId > 0)
                                     {
                                         var disziplin = disziplinen.FirstOrDefault(d => d.Id == selectedDisziplinId);
-                                        <input type="text" class="form-control form-control-sm border w-100"
+                                        <input type="text" class="@GetErgebnisInputCssClass(t.PersonID, disziplin?.Name)"
                                                inputmode="decimal"
                                                style="border: 1px solid #999; border-radius: 0;"
                                                value="@GetErgebnisValue(t.PersonID, disziplin?.Name)"
@@ -99,6 +99,14 @@ else
 
 @code {
     private record DisziplinOption(int Id, string Name);
+    private enum InputFeedbackKind
+    {
+        None,
+        Success,
+        Error
+    }
+
+    private sealed record InputFeedbackState(InputFeedbackKind Kind, int Version);
 
     private bool isLoading = true;
     private string? loadError;
@@ -107,6 +115,7 @@ else
     private List<int> riegen = [];
     private List<Teilnehmer> alleTeilnehmer = [];
     private Dictionary<string, string> ergebnisWerte = [];
+    private Dictionary<string, InputFeedbackState> inputFeedbackByKey = [];
     private int selectedDisziplinId;
     private int selectedRiege;
 
@@ -259,19 +268,61 @@ else
 
         var rawValue = GetErgebnisValue(personId, disziplinName);
         var format = GetDisziplinFormat();
+        var key = BuildErgebnisKey(personId, disziplinName);
+        var previousDisplayValue = ergebnisWerte.TryGetValue(key, out var existingValue) ? existingValue : string.Empty;
 
         try
         {
             var displayValue = await VeranstaltungsDbService.SaveErgebnisAsync(personId, disziplinName, rawValue, format);
-            var key = BuildErgebnisKey(personId, disziplinName);
             ergebnisWerte[key] = displayValue;
+
+            if (!string.Equals(previousDisplayValue, displayValue, StringComparison.Ordinal))
+            {
+                SetInputFeedback(key, InputFeedbackKind.Success);
+            }
         }
         catch
         {
-            // Bei Fehler: leeren Wert zurücksetzen
-            var key = BuildErgebnisKey(personId, disziplinName);
-            ergebnisWerte[key] = string.Empty;
+            SetInputFeedback(key, InputFeedbackKind.Error);
         }
+    }
+
+    private string GetErgebnisInputCssClass(string personId, string? disziplinName)
+    {
+        const string baseClass = "form-control form-control-sm border w-100 ergebnis-input";
+
+        if (string.IsNullOrWhiteSpace(personId) || string.IsNullOrWhiteSpace(disziplinName))
+            return baseClass;
+
+        var key = BuildErgebnisKey(personId, disziplinName);
+        if (!inputFeedbackByKey.TryGetValue(key, out var feedback) || feedback.Kind == InputFeedbackKind.None)
+            return baseClass;
+
+        var variant = feedback.Version % 2 == 0 ? "b" : "a";
+        var state = feedback.Kind == InputFeedbackKind.Success ? "success" : "error";
+        return $"{baseClass} feedback-{state}-{variant}";
+    }
+
+    private void SetInputFeedback(string key, InputFeedbackKind kind)
+    {
+        var nextVersion = inputFeedbackByKey.TryGetValue(key, out var current)
+            ? current.Version + 1
+            : 1;
+
+        inputFeedbackByKey[key] = new InputFeedbackState(kind, nextVersion);
+        StateHasChanged();
+        _ = ClearInputFeedbackLaterAsync(key, nextVersion);
+    }
+
+    private async Task ClearInputFeedbackLaterAsync(string key, int version)
+    {
+        await Task.Delay(1400);
+
+        if (!inputFeedbackByKey.TryGetValue(key, out var current) || current.Version != version)
+            return;
+
+        inputFeedbackByKey.Remove(key);
+        await InvokeAsync(StateHasChanged);
     }
 
     private string? GetDisziplinFormat()

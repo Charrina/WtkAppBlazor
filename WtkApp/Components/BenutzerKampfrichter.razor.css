@@ -1,0 +1,67 @@
+.ergebnis-input {
+    transition: border-color 0.18s ease, box-shadow 0.18s ease;
+}
+
+.ergebnis-input.feedback-success-a {
+    animation: input-feedback-success-a 1.4s ease-out;
+}
+
+.ergebnis-input.feedback-success-b {
+    animation: input-feedback-success-b 1.4s ease-out;
+}
+
+.ergebnis-input.feedback-error-a {
+    animation: input-feedback-error-a 1.4s ease-out;
+}
+
+.ergebnis-input.feedback-error-b {
+    animation: input-feedback-error-b 1.4s ease-out;
+}
+
+@keyframes input-feedback-success-a {
+    0% {
+        border-color: #198754;
+        box-shadow: 0 0 0 0.2rem rgba(25, 135, 84, 0.28);
+    }
+
+    100% {
+        border-color: #999;
+        box-shadow: none;
+    }
+}
+
+@keyframes input-feedback-success-b {
+    0% {
+        border-color: #198754;
+        box-shadow: 0 0 0 0.2rem rgba(25, 135, 84, 0.28);
+    }
+
+    100% {
+        border-color: #999;
+        box-shadow: none;
+    }
+}
+
+@keyframes input-feedback-error-a {
+    0% {
+        border-color: #dc3545;
+        box-shadow: 0 0 0 0.2rem rgba(220, 53, 69, 0.28);
+    }
+
+    100% {
+        border-color: #999;
+        box-shadow: none;
+    }
+}
+
+@keyframes input-feedback-error-b {
+    0% {
+        border-color: #dc3545;
+        box-shadow: 0 0 0 0.2rem rgba(220, 53, 69, 0.28);
+    }
+
+    100% {
+        border-color: #999;
+        box-shadow: none;
+    }
+}
