@@ -3,8 +3,10 @@
 @layout MainLayout
 
 @using WtkApp.Models
+@using System.Text.Json
 @inject WtkApp.Services.VeranstaltungsService VeranstaltungsService
 @inject WtkApp.Services.VeranstaltungsDbService VeranstaltungsDbService
+@inject WtkApp.Services.Data.AppDataRepo AppDataRepo
 @inject WtkApp.Services.ReachabilityService ReachabilityInfoService
 @inject WtkApp.Services.QrCodeService QrCodeService
 @inject NavigationManager Navigation
@@ -132,7 +134,7 @@ else
                                 </div>
                             }
                         </td>
-                        <td>@benutzer.Optionen</td>
+                        <td>@FormatOptionen(benutzer)</td>
                     </tr>
                 }
                 @if (benutzerListe.Count == 0)
@@ -178,7 +180,34 @@ else
 
                     <div class="mb-0">
                         <label class="form-label">Optionen</label>
-                        <textarea class="form-control" rows="3" @bind="editBenutzer.Optionen"></textarea>
+                        @if (editBenutzer.Rolle == NutzerRolle.Kampfrichter)
+                        {
+                            <div class="border rounded p-2" style="max-height: 200px; overflow-y: auto;">
+                                @if (verfuegbareDisziplinen.Count == 0)
+                                {
+                                    <div class="text-body-secondary">Keine Disziplinen verfügbar.</div>
+                                }
+                                else
+                                {
+                                    @foreach (var disziplin in verfuegbareDisziplinen)
+                                    {
+                                        <div class="form-check">
+                                            <input class="form-check-input" type="checkbox"
+                                                   id="disziplin-@disziplin.Id"
+                                                   checked="@selectedDisziplinIds.Contains(disziplin.Id)"
+                                                   @onchange="e => ToggleDisziplin(disziplin.Id, (bool)e.Value!)" />
+                                            <label class="form-check-label" for="disziplin-@disziplin.Id">
+                                                @disziplin.Name
+                                            </label>
+                                        </div>
+                                    }
+                                }
+                            </div>
+                        }
+                        else
+                        {
+                            <textarea class="form-control" rows="3" @bind="editBenutzer.Optionen"></textarea>
+                        }
                     </div>
                 </div>
                 <div class="modal-footer">
@@ -236,6 +265,10 @@ else
 @code {
     private readonly List<Benutzer> benutzerListe = [];
     private readonly NutzerRolle[] rollen = Enum.GetValues<NutzerRolle>();
+    private readonly List<Disziplin> verfuegbareDisziplinen = [];
+    private readonly HashSet<int> selectedDisziplinIds = [];
+
+    private record DisziplinOption(int Id, string Name);
     private bool isLoading = true;
     private string? loadError;
     private string? actionError;
@@ -331,7 +364,7 @@ else
         selectedBenutzerId = benutzer.Id;
     }
 
-    private void OpenCreateModal()
+    private async Task OpenCreateModal()
     {
         actionError = null;
         actionMessage = null;
@@ -344,10 +377,12 @@ else
             Key = Guid.NewGuid(),
             Optionen = null
         };
+        await LoadVerfuegbareDisziplinenAsync();
+        selectedDisziplinIds.Clear();
         showEditModal = true;
     }
 
-    private void OpenEditModal()
+    private async Task OpenEditModal()
     {
         if (!selectedBenutzerId.HasValue)
         {
@@ -372,6 +407,8 @@ else
             Key = selected.Key,
             Optionen = selected.Optionen
         };
+        await LoadVerfuegbareDisziplinenAsync();
+        ParseOptionenDisziplinen(selected.Optionen);
         showEditModal = true;
     }
 
@@ -387,6 +424,15 @@ else
 
         try
         {
+            if (editBenutzer.Rolle == NutzerRolle.Kampfrichter)
+            {
+                var selected = verfuegbareDisziplinen
+                    .Where(d => selectedDisziplinIds.Contains(d.Id))
+                    .Select(d => new DisziplinOption(d.Id, d.Name ?? string.Empty))
+                    .ToList();
+                editBenutzer.Optionen = JsonSerializer.Serialize(selected);
+            }
+
             await VeranstaltungsDbService.SaveBenutzerAsync(editBenutzer);
             selectedBenutzerId = editBenutzer.Id;
             actionMessage = isCreateMode
@@ -430,6 +476,64 @@ else
             actionError = ex.Message;
             actionMessage = null;
         }
+    }
+
+    private async Task LoadVerfuegbareDisziplinenAsync()
+    {
+        verfuegbareDisziplinen.Clear();
+        var veranstaltung = VeranstaltungsService.CurrentVeranstaltung;
+        if (veranstaltung?.VeranstaltungsDefinitionId is int defId)
+        {
+            var definitions = await AppDataRepo.GetVeranstaltungsDefinitionenAsync();
+            var definition = definitions.FirstOrDefault(d => d.Id == defId);
+            if (definition is not null)
+            {
+                var allDisziplinIds = definition.Wettkaempfe
+                    .SelectMany(w => w.Disziplinen)
+                    .Distinct()
+                    .ToList();
+                var disziplinen = await AppDataRepo.GetDisziplinenByIdsAsync(allDisziplinIds);
+                verfuegbareDisziplinen.AddRange(disziplinen);
+            }
+        }
+    }
+
+    private string FormatOptionen(Benutzer benutzer)
+    {
+        if (benutzer.Rolle != NutzerRolle.Kampfrichter || string.IsNullOrWhiteSpace(benutzer.Optionen))
+            return benutzer.Optionen ?? string.Empty;
+        try
+        {
+            var items = JsonSerializer.Deserialize<List<DisziplinOption>>(benutzer.Optionen);
+            if (items is not null)
+                return string.Join(", ", items.Select(i => i.Name));
+        }
+        catch { }
+        return benutzer.Optionen;
+    }
+
+    private void ParseOptionenDisziplinen(string? optionen)
+    {
+        selectedDisziplinIds.Clear();
+        if (string.IsNullOrWhiteSpace(optionen)) return;
+        try
+        {
+            var items = JsonSerializer.Deserialize<List<DisziplinOption>>(optionen);
+            if (items is not null)
+            {
+                foreach (var item in items)
+                    selectedDisziplinIds.Add(item.Id);
+            }
+        }
+        catch { /* ungültiges JSON, ignorieren */ }
+    }
+
+    private void ToggleDisziplin(int id, bool selected)
+    {
+        if (selected)
+            selectedDisziplinIds.Add(id);
+        else
+            selectedDisziplinIds.Remove(id);
     }
 
     private string GenerateQRCodeSvg(Guid key)
