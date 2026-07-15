@@ -14,11 +14,6 @@ public class TeilnehmerlistenService
     private readonly VeranstaltungsService _veranstaltungsService;
     private readonly AppDataRepo _appDataRepo;
 
-    static TeilnehmerlistenService()
-    {
-        QuestPDF.Settings.License = LicenseType.Community;
-    }
-
     public TeilnehmerlistenService(
         VeranstaltungsDbService veranstaltungsDbService,
         IWebHostEnvironment webHostEnvironment,

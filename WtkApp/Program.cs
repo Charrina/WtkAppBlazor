@@ -2,6 +2,7 @@ using System.Security.Claims;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.EntityFrameworkCore;
+using QuestPDF.Infrastructure;
 using WtkApp.Components;
 using WtkApp.Models;
 using WtkApp.Services;
@@ -43,10 +44,13 @@ builder.Services.AddDbContextFactory<WtkApp.Services.Data.AppDataDbContext>(opti
 builder.Services.AddScoped<WtkApp.Services.Data.AppDataRepo>();
 builder.Services.AddScoped<WtkApp.Services.RiegenlaufService>();
 builder.Services.AddScoped<WtkApp.Services.RiegenlaufPdfService>();
+builder.Services.AddScoped<WtkApp.Services.PrintPdfService>();
 builder.Services.AddScoped<WtkApp.Services.TeilnehmerlistenService>();
 builder.Services.AddScoped<WtkApp.Services.QrCodeService>();
 
 builder.Services.AddSingleton<WtkApp.Services.VeranstaltungsService>();
+
+QuestPDF.Settings.License = LicenseType.Community;
 
 var app = builder.Build();
 app.Urls.Clear();

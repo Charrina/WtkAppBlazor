@@ -9,6 +9,7 @@
 @inject WtkApp.Services.Data.AppDataRepo AppDataRepo
 @inject WtkApp.Services.ReachabilityService ReachabilityInfoService
 @inject WtkApp.Services.QrCodeService QrCodeService
+@inject WtkApp.Services.PrintPdfService PrintPdfService
 @inject NavigationManager Navigation
 @inject IJSRuntime JS
 
@@ -87,6 +88,14 @@ else
                 @onclick="DeleteSelectedAsync"
                 disabled="@(!CanEditOrDelete)">
             <img src="@Assets["icons/user-x.svg"]" alt="" aria-hidden="true" class="button-icon benutzer-icon-dark" />
+        </button>
+
+        <button type="button"
+                class="btn btn-outline-secondary button-icon-only"
+                title="Benutzer drucken"
+                aria-label="Benutzer drucken"
+                @onclick="PrintUserPdfAsync">
+            <img src="@Assets["icons/Material-AccountCardOutline.svg"]" alt="" aria-hidden="true" class="button-icon benutzer-icon-dark" />
         </button>
     </div>
 
@@ -290,6 +299,12 @@ else
     private string? qrCopyMessage;
 
     private bool CanEditOrDelete => selectedBenutzerId.HasValue;
+
+    private async Task PrintUserPdfAsync()
+    {
+        var url = PrintPdfService.PrintUser(benutzerListe);
+        await JS.InvokeVoidAsync("open", url, "_blank");
+    }
 
     protected override async Task OnParametersSetAsync()
     {

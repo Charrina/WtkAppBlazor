@@ -9,11 +9,6 @@ public class RiegenlaufPdfService
 {
     private readonly IWebHostEnvironment _webHostEnvironment;
 
-    static RiegenlaufPdfService()
-    {
-        QuestPDF.Settings.License = LicenseType.Community;
-    }
-
     public RiegenlaufPdfService(IWebHostEnvironment webHostEnvironment)
     {
         _webHostEnvironment = webHostEnvironment;
