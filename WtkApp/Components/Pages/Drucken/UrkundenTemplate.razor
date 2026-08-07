@@ -1,0 +1,243 @@
+@page "/drucken/urkunden-template"
+@rendermode InteractiveServer
+@layout MainLayout
+
+@using WtkApp.Models
+@using WtkApp.Services.Data
+@using UrkundenTemplateModel = WtkApp.Models.UrkundenTemplate
+@using UrkundenTemplateFieldModel = WtkApp.Models.UrkundenTemplateField
+@inject AppDataRepo AppDataRepo
+
+<PageTitle>Urkunden Template</PageTitle>
+
+<h1>Urkunden Template</h1>
+
+<div class="urkunden-template-grid">
+    <section class="template-config card">
+        <div class="card-body">
+            <h2 class="h5 mb-4">Template auswählen</h2>
+
+            <div class="mb-3">
+                <label class="form-label" for="templateSelect">Template</label>
+                <input id="templateSelect"
+                       class="form-control"
+                       list="templateNames"
+                       value="@templateName"
+                       @onchange="OnTemplateNameChanged"
+                       @onblur="SaveTemplateNameAsync" />
+                <datalist id="templateNames">
+                    @foreach (var template in templates)
+                    {
+                        <option value="@template.Name"></option>
+                    }
+                </datalist>
+            </div>
+
+            <div class="mb-3">
+                <button class="btn btn-outline-primary" @onclick="CreateNewTemplateAsync">Neu</button>
+            </div>
+
+            <h2 class="h5 mt-4 mb-3">Felder</h2>
+
+            @if (currentTemplate?.Felder is { Count: > 0 })
+            {
+                <div class="field-list">
+                    @foreach (var field in currentTemplate.Felder)
+                    {
+                        <div class="field-card border rounded p-3 mb-3">
+                            <div class="d-flex justify-content-between align-items-center mb-2">
+                                <strong>@field.Name</strong>
+                                <span class="badge bg-secondary">@field.Typ</span>
+                            </div>
+
+                            <div class="mb-2">
+                                <label class="form-label">Name</label>
+                                <input class="form-control form-control-sm" @bind="field.Name" />
+                            </div>
+
+                            <div class="mb-2">
+                                <label class="form-label">Typ</label>
+                                <select class="form-select form-select-sm" @bind="field.Typ">
+                                    <option value="Textfeld">Textfeld</option>
+                                    <option value="Bildfeld">Bildfeld</option>
+                                </select>
+                            </div>
+
+                            <div class="row g-2">
+                                <div class="col-4">
+                                    <label class="form-label">X</label>
+                                    <input class="form-control form-control-sm" type="number" @bind="field.X" />
+                                </div>
+                                <div class="col-4">
+                                    <label class="form-label">Y</label>
+                                    <input class="form-control form-control-sm" type="number" @bind="field.Y" />
+                                </div>
+                                <div class="col-4">
+                                    <label class="form-label">Skalierung</label>
+                                    <input class="form-control form-control-sm" type="number" step="0.1" @bind="field.Skalierung" />
+                                </div>
+                            </div>
+
+                            @if (field.Typ == "Textfeld")
+                            {
+                                <div class="mt-2">
+                                    <label class="form-label">Text</label>
+                                    <input class="form-control form-control-sm" @bind="field.Text" />
+                                </div>
+                                <div class="row g-2 mt-2">
+                                    <div class="col-6">
+                                        <label class="form-label">Textgröße</label>
+                                        <input class="form-control form-control-sm" type="number" @bind="field.TextGroesse" />
+                                    </div>
+                                    <div class="col-6">
+                                        <label class="form-label">Font</label>
+                                        <input class="form-control form-control-sm" @bind="field.Font" />
+                                    </div>
+                                </div>
+                            }
+                            else
+                            {
+                                <div class="mt-2">
+                                    <label class="form-label">Pfad</label>
+                                    <input class="form-control form-control-sm" @bind="field.Pfad" />
+                                </div>
+                                <div class="row g-2 mt-2">
+                                    <div class="col-6">
+                                        <label class="form-label">Skalierung</label>
+                                        <input class="form-control form-control-sm" type="number" step="0.1" @bind="field.Skalierung" />
+                                    </div>
+                                    <div class="col-6">
+                                        <label class="form-label">Rotation</label>
+                                        <input class="form-control form-control-sm" type="number" step="1" @bind="field.Rotation" />
+                                    </div>
+                                </div>
+                            }
+                        </div>
+                    }
+                </div>
+            }
+            else
+            {
+                <div class="text-muted">Noch keine Felder vorhanden.</div>
+            }
+
+            <button class="btn btn-outline-primary btn-sm mt-2" @onclick="AddField">Feld hinzufügen</button>
+        </div>
+    </section>
+
+    <section class="template-preview card">
+        <div class="card-body">
+            <h2 class="h5 mb-4">Vorschau</h2>
+            <div class="a4-preview">
+                <canvas class="a4-canvas" width="794" height="1123" aria-label="DIN A4 Vorschaublatt"></canvas>
+            </div>
+            <div class="small text-muted mt-3">Leeres DIN A4-Blatt in der Vorschau</div>
+        </div>
+    </section>
+</div>
+
+@code {
+    private string templateName = "neues template";
+    private List<UrkundenTemplateModel> templates = [];
+    private UrkundenTemplateModel? currentTemplate;
+
+    protected override async Task OnInitializedAsync()
+    {
+        templates = await AppDataRepo.GetUrkundenTemplatesAsync();
+        if (templates.Count > 0)
+        {
+            SelectTemplate(templates[0]);
+        }
+        else
+        {
+            await CreateNewTemplateAsync();
+        }
+    }
+
+    private void SelectTemplate(UrkundenTemplateModel template)
+    {
+        currentTemplate = template;
+        templateName = template.Name;
+    }
+
+    private async Task CreateNewTemplateAsync()
+    {
+        currentTemplate = new UrkundenTemplateModel
+        {
+            Name = "neues template",
+            Felder = []
+        };
+        templateName = currentTemplate.Name;
+        await AppDataRepo.SaveUrkundenTemplateAsync(currentTemplate);
+        templates = await AppDataRepo.GetUrkundenTemplatesAsync();
+        SelectTemplate(currentTemplate);
+    }
+
+    private async Task OnTemplateNameChanged(ChangeEventArgs e)
+    {
+        templateName = e.Value?.ToString() ?? string.Empty;
+
+        if (string.IsNullOrWhiteSpace(templateName))
+        {
+            return;
+        }
+
+        var existingTemplate = templates.FirstOrDefault(t =>
+            string.Equals(t.Name, templateName, StringComparison.OrdinalIgnoreCase));
+
+        if (existingTemplate is not null)
+        {
+            SelectTemplate(existingTemplate);
+            return;
+        }
+
+        if (currentTemplate is not null)
+        {
+            currentTemplate.Name = templateName;
+        }
+    }
+
+    private async Task SaveTemplateNameAsync()
+    {
+        if (currentTemplate is null)
+        {
+            return;
+        }
+
+        var trimmedName = (templateName ?? string.Empty).Trim();
+        if (string.IsNullOrWhiteSpace(trimmedName))
+        {
+            templateName = currentTemplate.Name;
+            return;
+        }
+
+        var existingTemplate = templates.FirstOrDefault(t =>
+            t.Id != currentTemplate.Id &&
+            string.Equals(t.Name, trimmedName, StringComparison.OrdinalIgnoreCase));
+
+        if (existingTemplate is not null)
+        {
+            SelectTemplate(existingTemplate);
+            return;
+        }
+
+        currentTemplate.Name = trimmedName;
+        await AppDataRepo.SaveUrkundenTemplateAsync(currentTemplate);
+        templates = await AppDataRepo.GetUrkundenTemplatesAsync();
+        SelectTemplate(currentTemplate);
+    }
+
+    private void AddField()
+    {
+        if (currentTemplate is null)
+        {
+            return;
+        }
+
+        currentTemplate.Felder.Add(new UrkundenTemplateFieldModel
+        {
+            Name = $"Feld {currentTemplate.Felder.Count + 1}",
+            Typ = "Textfeld"
+        });
+    }
+}

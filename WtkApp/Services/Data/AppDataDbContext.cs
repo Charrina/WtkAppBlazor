@@ -14,6 +14,7 @@ public class AppDataDbContext : DbContext
     public DbSet<Verein> Vereine { get; set; }
     public DbSet<VeranstaltungsDefinition> VeranstaltungsDefinitionen { get; set; }
     public DbSet<Disziplin> Disziplinen { get; set; }
+    public DbSet<UrkundenTemplate> UrkundenTemplates { get; set; }
 
     public AppDataDbContext(DbContextOptions<AppDataDbContext> options) : base(options) { }
 
@@ -66,6 +67,19 @@ public class AppDataDbContext : DbContext
 
         modelBuilder.Entity<Disziplin>()
             .HasKey(d => d.Id);
+
+        modelBuilder.Entity<UrkundenTemplate>()
+            .HasKey(t => t.Id);
+
+        modelBuilder.Entity<UrkundenTemplate>()
+            .Property(t => t.Felder)
+            .HasConversion(
+                v => JsonSerializer.Serialize(v ?? new List<UrkundenTemplateField>(), (JsonSerializerOptions?)null),
+                v => JsonSerializer.Deserialize<List<UrkundenTemplateField>>(v, (JsonSerializerOptions?)null) ?? new List<UrkundenTemplateField>())
+            .Metadata.SetValueComparer(new ValueComparer<List<UrkundenTemplateField>>(
+                (a, b) => (a ?? new List<UrkundenTemplateField>()).SequenceEqual(b ?? new List<UrkundenTemplateField>()),
+                c => c == null ? 0 : c.Aggregate(0, (hash, value) => HashCode.Combine(hash, value.GetHashCode())),
+                c => c == null ? new List<UrkundenTemplateField>() : c.ToList()));
 
         modelBuilder.Entity<Wettkampf>()
             .HasKey(w => w.Id);

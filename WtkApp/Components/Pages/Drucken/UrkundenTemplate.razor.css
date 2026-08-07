@@ -1,0 +1,47 @@
+.urkunden-template-grid {
+    display: grid;
+    grid-template-columns: minmax(320px, 440px) minmax(420px, 1fr);
+    gap: 1.5rem;
+}
+
+.template-config,
+.template-preview {
+    min-height: 480px;
+}
+
+.field-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+}
+
+.field-card {
+    background: var(--bs-light-bg-subtle);
+}
+
+.a4-preview {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    min-height: 560px;
+    padding: 1rem;
+    background: var(--bs-body-bg);
+    border: 1px solid var(--bs-border-color-translucent);
+    border-radius: 0.5rem;
+}
+
+.a4-canvas {
+    width: 100%;
+    max-width: 794px;
+    height: auto;
+    aspect-ratio: 1 / 1.414;
+    background: #fff;
+    box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.08), 0 10px 30px rgba(0, 0, 0, 0.08);
+    border: 1px solid #dcdcdc;
+}
+
+@media (max-width: 960px) {
+    .urkunden-template-grid {
+        grid-template-columns: 1fr;
+    }
+}

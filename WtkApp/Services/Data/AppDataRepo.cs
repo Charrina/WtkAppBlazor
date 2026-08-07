@@ -21,6 +21,41 @@ public class AppDataRepo
         await _context.SaveChangesAsync();
     }
 
+    public async Task<List<UrkundenTemplate>> GetUrkundenTemplatesAsync()
+    {
+        return await _context.UrkundenTemplates
+            .AsNoTracking()
+            .OrderBy(t => t.Name)
+            .ToListAsync();
+    }
+
+    public async Task<UrkundenTemplate?> GetUrkundenTemplateAsync(Guid id)
+    {
+        return await _context.UrkundenTemplates
+            .AsNoTracking()
+            .FirstOrDefaultAsync(t => t.Id == id);
+    }
+
+    public async Task SaveUrkundenTemplateAsync(UrkundenTemplate template)
+    {
+        template.LastModified = DateTime.UtcNow;
+
+        var existing = await _context.UrkundenTemplates.FirstOrDefaultAsync(t => t.Id == template.Id);
+        if (existing is null)
+        {
+            await _context.UrkundenTemplates.AddAsync(template);
+        }
+        else
+        {
+            existing.Name = template.Name;
+            existing.Felder = template.Felder;
+            existing.LastModified = template.LastModified;
+            _context.UrkundenTemplates.Update(existing);
+        }
+
+        await _context.SaveChangesAsync();
+    }
+
     public async Task<int> AddVeranstaltungAsync(Veranstaltung veranstaltung, WtkCreateState wtkCreateState)
     {
         // Vergleiche und aktualisiere Vereine
