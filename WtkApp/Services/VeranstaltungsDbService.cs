@@ -8,13 +8,11 @@ namespace WtkApp.Services;
 
 /// <summary>
 /// Singleton-Service zum Verwalten von Veranstaltungs-Datenbanken.
-/// Speichert den DbContext beim Öffnen einer Veranstaltung und nutzt ihn wiederverwendet,
-/// bis eine andere Veranstaltung geöffnet wird.
+/// Verwaltet die aktuell geöffnete Veranstaltungsdatei und erzeugt für jede Operation einen eigenen DbContext.
 /// </summary>
 public class VeranstaltungsDbService : IDisposable
 {
     private readonly FileService _fileService;
-    private VeranstaltungsDbContext? _currentContext;
     private string? _currentDbPath;
     private bool _disposed;
 
@@ -31,7 +29,7 @@ public class VeranstaltungsDbService : IDisposable
     /// <summary>
     /// Gibt an, ob eine Veranstaltung geöffnet ist
     /// </summary>
-    public bool IsVeranstaltungOpen => _currentContext != null;
+    public bool IsVeranstaltungOpen => _currentDbPath != null;
 
 
     /// <summary>
@@ -39,10 +37,13 @@ public class VeranstaltungsDbService : IDisposable
     /// </summary>
     public async Task SaveChangesAsync()
     {
-        if (_currentContext != null)
+        if (!IsVeranstaltungOpen)
         {
-            await _currentContext.SaveChangesAsync();
+            return;
         }
+
+        await using var context = CreateContext();
+        await context.SaveChangesAsync();
     }
 
     /// <summary>
@@ -57,17 +58,17 @@ public class VeranstaltungsDbService : IDisposable
 
         var safeName = _fileService.SafeName(veranstaltung.Name);
         var veranstaltungsPath = _fileService.StdVeranstalungsPath;
-        
+
         Directory.CreateDirectory(veranstaltungsPath);
 
         var dbPath = Path.Combine(veranstaltungsPath, $"{safeName}.db");
-        
+
         // Wenn Datei bereits existiert, generiere eindeutigen Namen
         if (File.Exists(dbPath))
         {
             var counter = 1;
             dbPath = Path.Combine(veranstaltungsPath, $"{safeName}_{counter}.db");
-            
+
             while (File.Exists(dbPath))
             {
                 counter++;
@@ -120,21 +121,21 @@ public class VeranstaltungsDbService : IDisposable
             throw new FileNotFoundException($"Veranstaltungs-Datenbankdatei nicht gefunden: {dbPath}");
         }
 
-        // Schließe vorherigen Context, falls eine Veranstaltung offen ist
+        // Schließe vorherige Veranstaltung
         CloseVeranstaltung();
 
         _currentDbPath = dbPath;
-        _currentContext = new VeranstaltungsDbContext(dbPath);
-        _currentContext.Initialize();
+
+        // Initialisiere die Datenbankstruktur
+        using var context = CreateContext();
+        context.Initialize();
     }
 
     /// <summary>
-    /// Schließt die aktuell geöffnete Veranstaltung und gibt den DbContext frei
+    /// Schließt die aktuell geöffnete Veranstaltung
     /// </summary>
     public void CloseVeranstaltung()
     {
-        _currentContext?.Dispose();
-        _currentContext = null;
         _currentDbPath = null;
     }
 
@@ -145,9 +146,11 @@ public class VeranstaltungsDbService : IDisposable
     {
         EnsureVeranstaltungOpen();
 
+        await using var context = CreateContext();
+
         foreach (var kvp in metadaten)
         {
-            var existing = _currentContext!.Metadaten
+            var existing = context.Metadaten
                 .FirstOrDefault(m => m.Name == kvp.Key);
 
             if (existing != null)
@@ -156,7 +159,7 @@ public class VeranstaltungsDbService : IDisposable
             }
             else
             {
-                _currentContext!.Metadaten.Add(new VeranstaltungsMetadatum
+                context.Metadaten.Add(new VeranstaltungsMetadatum
                 {
                     Name = kvp.Key,
                     Wert = kvp.Value
@@ -164,7 +167,7 @@ public class VeranstaltungsDbService : IDisposable
             }
         }
 
-        await _currentContext!.SaveChangesAsync();
+        await context.SaveChangesAsync();
     }
 
     /// <summary>
@@ -174,7 +177,9 @@ public class VeranstaltungsDbService : IDisposable
     {
         EnsureVeranstaltungOpen();
 
-        return _currentContext!.Metadaten
+        using var context = CreateContext();
+        return context.Metadaten
+            .AsNoTracking()
             .ToDictionary(m => m.Name, m => m.Wert);
     }
 
@@ -192,11 +197,11 @@ public class VeranstaltungsDbService : IDisposable
             startnummer++;
         }
 
-        // Lösche existierende Teilnehmer und füge neue hinzu
-        _currentContext!.Teilnehmer.RemoveRange(_currentContext!.Teilnehmer);
-        _currentContext!.Teilnehmer.AddRange(teilnehmer);
-        
-        await _currentContext!.SaveChangesAsync();
+        await using var context = CreateContext();
+        context.Teilnehmer.RemoveRange(context.Teilnehmer);
+        context.Teilnehmer.AddRange(teilnehmer);
+
+        await context.SaveChangesAsync();
     }
 
     /// <summary>
@@ -206,7 +211,9 @@ public class VeranstaltungsDbService : IDisposable
     {
         EnsureVeranstaltungOpen();
 
-        return _currentContext!.Teilnehmer
+        using var context = CreateContext();
+        return context.Teilnehmer
+            .AsNoTracking()
             .OrderBy(t => t.Startnummer)
             .ToList();
     }
@@ -215,7 +222,8 @@ public class VeranstaltungsDbService : IDisposable
     {
         EnsureVeranstaltungOpen();
 
-        var teilnehmer = await _currentContext!.Teilnehmer
+        await using var context = CreateContext();
+        var teilnehmer = await context.Teilnehmer
             .FirstOrDefaultAsync(t => t.PersonID == personId);
 
         if (teilnehmer is null)
@@ -226,14 +234,15 @@ public class VeranstaltungsDbService : IDisposable
         teilnehmer.IstAK = istAk;
         teilnehmer.Fehlt = fehlt;
 
-        await _currentContext!.SaveChangesAsync();
+        await context.SaveChangesAsync();
     }
 
     public async Task UpdateTeilnehmerRiege(string personId, int riege)
     {
         EnsureVeranstaltungOpen();
 
-        var teilnehmer = await _currentContext!.Teilnehmer
+        await using var context = CreateContext();
+        var teilnehmer = await context.Teilnehmer
             .FirstOrDefaultAsync(t => t.PersonID == personId);
 
         if (teilnehmer is null)
@@ -243,14 +252,15 @@ public class VeranstaltungsDbService : IDisposable
 
         teilnehmer.Riege = Math.Max(0, riege);
 
-        await _currentContext!.SaveChangesAsync();
+        await context.SaveChangesAsync();
     }
 
     public async Task UpdateTeilnehmer(Teilnehmer updatedTeilnehmer)
     {
         EnsureVeranstaltungOpen();
 
-        var teilnehmer = await _currentContext!.Teilnehmer
+        await using var context = CreateContext();
+        var teilnehmer = await context.Teilnehmer
             .FirstOrDefaultAsync(t => t.PersonID == updatedTeilnehmer.PersonID);
 
         if (teilnehmer is null)
@@ -268,14 +278,15 @@ public class VeranstaltungsDbService : IDisposable
         teilnehmer.IstAK = updatedTeilnehmer.IstAK;
         teilnehmer.Fehlt = updatedTeilnehmer.Fehlt;
 
-        await _currentContext!.SaveChangesAsync();
+        await context.SaveChangesAsync();
     }
 
     public async Task DeleteTeilnehmer(string personId)
     {
         EnsureVeranstaltungOpen();
 
-        var teilnehmer = await _currentContext!.Teilnehmer
+        await using var context = CreateContext();
+        var teilnehmer = await context.Teilnehmer
             .FirstOrDefaultAsync(t => t.PersonID == personId);
 
         if (teilnehmer is null)
@@ -283,8 +294,8 @@ public class VeranstaltungsDbService : IDisposable
             throw new InvalidOperationException($"Teilnehmer mit PersonID '{personId}' nicht gefunden.");
         }
 
-        _currentContext!.Teilnehmer.Remove(teilnehmer);
-        await _currentContext!.SaveChangesAsync();
+        context.Teilnehmer.Remove(teilnehmer);
+        await context.SaveChangesAsync();
     }
 
     public async Task AddTeilnehmer(Teilnehmer newTeilnehmer)
@@ -296,26 +307,29 @@ public class VeranstaltungsDbService : IDisposable
             newTeilnehmer.PersonID = Guid.NewGuid().ToString("N");
         }
 
-        if (await _currentContext!.Teilnehmer.AnyAsync(t => t.PersonID == newTeilnehmer.PersonID))
+        await using var context = CreateContext();
+
+        if (await context.Teilnehmer.AnyAsync(t => t.PersonID == newTeilnehmer.PersonID))
         {
             throw new InvalidOperationException($"Teilnehmer mit PersonID '{newTeilnehmer.PersonID}' existiert bereits.");
         }
 
-        var nextStartnummer = await _currentContext.Teilnehmer
+        var nextStartnummer = await context.Teilnehmer
             .Select(t => (int?)t.Startnummer)
             .MaxAsync() ?? 0;
 
         newTeilnehmer.Startnummer = nextStartnummer + 1;
 
-        _currentContext!.Teilnehmer.Add(newTeilnehmer);
-        await _currentContext!.SaveChangesAsync();
+        context.Teilnehmer.Add(newTeilnehmer);
+        await context.SaveChangesAsync();
     }
 
     public List<Benutzer> LoadBenutzer()
     {
         EnsureVeranstaltungOpen();
 
-        return _currentContext!.Benutzer
+        using var context = CreateContext();
+        return context.Benutzer
             .AsNoTracking()
             .OrderBy(b => b.Benutzername)
             .ToList();
@@ -325,7 +339,8 @@ public class VeranstaltungsDbService : IDisposable
     {
         EnsureVeranstaltungOpen();
 
-        return _currentContext!.Benutzer
+        using var context = CreateContext();
+        return context.Benutzer
             .AsNoTracking()
             .FirstOrDefault(b => b.Id == benutzerId);
     }
@@ -346,7 +361,8 @@ public class VeranstaltungsDbService : IDisposable
 
         benutzer.Benutzername = benutzer.Benutzername.Trim();
 
-        var duplicateExists = await _currentContext!.Benutzer
+        await using var context = CreateContext();
+        var duplicateExists = await context.Benutzer
             .AnyAsync(b => b.Benutzername == benutzer.Benutzername && b.Id != benutzer.Id);
 
         if (duplicateExists)
@@ -356,11 +372,11 @@ public class VeranstaltungsDbService : IDisposable
 
         if (benutzer.Id == 0)
         {
-            _currentContext.Benutzer.Add(benutzer);
+            context.Benutzer.Add(benutzer);
         }
         else
         {
-            var existing = await _currentContext.Benutzer
+            var existing = await context.Benutzer
                 .FirstOrDefaultAsync(b => b.Id == benutzer.Id);
 
             if (existing is null)
@@ -374,14 +390,15 @@ public class VeranstaltungsDbService : IDisposable
             existing.Optionen = benutzer.Optionen;
         }
 
-        await _currentContext.SaveChangesAsync();
+        await context.SaveChangesAsync();
     }
 
     public async Task DeleteBenutzerAsync(int benutzerId)
     {
         EnsureVeranstaltungOpen();
 
-        var benutzer = await _currentContext!.Benutzer
+        await using var context = CreateContext();
+        var benutzer = await context.Benutzer
             .FirstOrDefaultAsync(b => b.Id == benutzerId);
 
         if (benutzer is null)
@@ -389,15 +406,16 @@ public class VeranstaltungsDbService : IDisposable
             throw new InvalidOperationException($"Benutzer mit Id '{benutzerId}' nicht gefunden.");
         }
 
-        _currentContext.Benutzer.Remove(benutzer);
-        await _currentContext.SaveChangesAsync();
+        context.Benutzer.Remove(benutzer);
+        await context.SaveChangesAsync();
     }
 
     public Dictionary<string, decimal> LoadErgebnisse()
     {
         EnsureVeranstaltungOpen();
 
-        return _currentContext!.Ergebnisse
+        using var context = CreateContext();
+        return context.Ergebnisse
             .AsNoTracking()
             .Where(e => !string.IsNullOrWhiteSpace(e.PersonId) && !string.IsNullOrWhiteSpace(e.Disziplin))
             .ToDictionary(
@@ -415,7 +433,8 @@ public class VeranstaltungsDbService : IDisposable
             return new Dictionary<string, decimal>(StringComparer.OrdinalIgnoreCase);
         }
 
-        return _currentContext!.Ergebnisse
+        using var context = CreateContext();
+        return context.Ergebnisse
             .AsNoTracking()
             .Where(e => personIds.Contains(e.PersonId)
                         && !string.IsNullOrWhiteSpace(e.PersonId)
@@ -435,7 +454,8 @@ public class VeranstaltungsDbService : IDisposable
             return string.Empty;
         }
 
-        var existing = await _currentContext!.Ergebnisse
+        await using var context = CreateContext();
+        var existing = await context.Ergebnisse
             .FirstOrDefaultAsync(e => e.PersonId == personId && e.Disziplin == disziplin);
 
         // Wenn wert leer/null: löschen und leeren String zurückgeben
@@ -443,8 +463,8 @@ public class VeranstaltungsDbService : IDisposable
         {
             if (existing is not null)
             {
-                _currentContext.Ergebnisse.Remove(existing);
-                await _currentContext.SaveChangesAsync();
+                context.Ergebnisse.Remove(existing);
+                await context.SaveChangesAsync();
             }
             return string.Empty;
         }
@@ -469,7 +489,7 @@ public class VeranstaltungsDbService : IDisposable
         // Speichern
         if (existing is null)
         {
-            _currentContext.Ergebnisse.Add(new Ergebnis
+            context.Ergebnisse.Add(new Ergebnis
             {
                 PersonId = personId,
                 Disziplin = disziplin,
@@ -481,7 +501,7 @@ public class VeranstaltungsDbService : IDisposable
             existing.Wert = numericValue;
         }
 
-        await _currentContext.SaveChangesAsync();
+        await context.SaveChangesAsync();
 
         // Formatierter Rückgabewert
         return numericValue.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture);
@@ -509,6 +529,16 @@ public class VeranstaltungsDbService : IDisposable
         }
     }
 
+    private VeranstaltungsDbContext CreateContext()
+    {
+        if (string.IsNullOrWhiteSpace(_currentDbPath))
+        {
+            throw new InvalidOperationException("Keine Veranstaltung geöffnet. Rufen Sie zuerst OpenVeranstaltung() auf.");
+        }
+
+        return new VeranstaltungsDbContext(_currentDbPath);
+    }
+
     private static string BuildErgebnisKey(string personId, string disziplin)
     {
         return $"{personId}::{disziplin}";
@@ -534,7 +564,8 @@ public class VeranstaltungsDbService : IDisposable
             throw new ArgumentNullException(nameof(teilnehmerIds));
         }
 
-        var ergebnisse = await _currentContext!.Ergebnisse
+        await using var context = CreateContext();
+        var ergebnisse = await context.Ergebnisse
             .Where(e => teilnehmerIds.Contains(e.PersonId))
             .ToListAsync();
 

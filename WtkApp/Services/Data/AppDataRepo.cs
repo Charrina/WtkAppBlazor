@@ -7,10 +7,13 @@ using WtkApp.Models.Dto;
 public class AppDataRepo
 {
     private readonly AppDataDbContext _context;
+    private readonly VeranstaltungsService _veranstaltungsService;
 
-    public AppDataRepo(AppDataDbContext context)
+    public AppDataRepo(AppDataDbContext context,
+        VeranstaltungsService veranstaltungsService)
     {
         _context = context;
+        _veranstaltungsService = veranstaltungsService;
     }
 
     public async Task SaveChangesAsync()
@@ -285,5 +288,19 @@ public class AppDataRepo
         }
 
         return definition;
+    }
+    public async Task<List<Wettkampf>> GetWettkaempfeAsync()
+    {
+        var veranstaltung = _veranstaltungsService.CurrentVeranstaltung;
+        if (veranstaltung?.VeranstaltungsDefinitionId is int defId)
+        {
+
+            var definition = await GetVeranstaltungsDefinition(defId);
+
+            return definition.Wettkaempfe
+                .OrderBy(w => w.Wettkampfnummer, StringComparer.OrdinalIgnoreCase)
+                .ToList();
+        }
+        return [];
     }
 }
