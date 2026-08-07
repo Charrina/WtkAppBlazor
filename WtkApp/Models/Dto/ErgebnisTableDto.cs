@@ -12,17 +12,17 @@ public class ErgebnisTableDto
     internal string GetErgebnis(string? disziplin)
     {
         if (disziplin is null)
-            return string.Empty;
+            return "00.00";
 
         if (Ergebnisse.TryGetValue(disziplin, out var wert))
-            return wert.ToString("0.###");
+            return wert.ToString("00.00", System.Globalization.CultureInfo.InvariantCulture);
 
-        return string.Empty;
+        return "00.00";
     }
 
     internal string GetGesamtString()
     {
-        return Gesamtpunkte.ToString("0.###");
+        return Gesamtpunkte.ToString("00.00", System.Globalization.CultureInfo.InvariantCulture);
     }
 
     internal void SetErgebnisse(List<Ergebnis> ergebnis)

@@ -1,7 +1,9 @@
 @page "/drucken/listen"
 @rendermode InteractiveServer
 @layout MainLayout
+@using WtkApp.Models
 @inject WtkApp.Services.TeilnehmerlistenService TeilnehmerlistenService
+@inject WtkApp.Services.Data.AppDataRepo AppDataRepo
 
 <PageTitle>Listen</PageTitle>
 
@@ -170,6 +172,19 @@
                 else if (selectedBereich == "sieger")
                 {
                     <fieldset class="listen-radio-group">
+                        <label class="form-label mb-2" for="wettkampf-filter">Wettkampf</label>
+                        <select id="wettkampf-filter"
+                                class="form-select mb-3"
+                                @bind="selectedSiegerWettkampf">
+                            <option value="">Alle Wettkämpfe</option>
+                            @foreach (var wettkampf in wettkaempfe)
+                            {
+                                <option value="@wettkampf.Wettkampfnummer">
+                                    @wettkampf.Wettkampfnummer - @wettkampf.Wettkampfname
+                                </option>
+                            }
+                        </select>
+
                         <div class="form-check">
                             <input class="form-check-input"
                                    type="checkbox"
@@ -235,9 +250,16 @@
     private string selectedTeilnehmerSortierung = "alphabetisch";
     private bool seitenUmbruch = true;
     private bool mitTabelle = false;
+    private string selectedSiegerWettkampf = string.Empty;
+    private List<Wettkampf> wettkaempfe = new();
     private bool isPrinting;
     private string? printError;
     private string? previewPdfUrl;
+
+    protected override async Task OnInitializedAsync()
+    {
+        wettkaempfe = await AppDataRepo.GetWettkaempfeAsync();
+    }
 
     private void SelectAnsicht(string bereich, string ansicht)
     {
@@ -276,7 +298,7 @@
 
             if (selectedBereich == "sieger")
             {
-                var pdfPath = await TeilnehmerlistenService.Siegerliste(seitenUmbruch, !mitTabelle);
+                var pdfPath = await TeilnehmerlistenService.Siegerliste(seitenUmbruch, !mitTabelle, selectedSiegerWettkampf);
                 previewPdfUrl = $"{pdfPath}?ts={DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()}";
                 return;
             }
@@ -291,8 +313,5 @@
         }
     }
 
-    internal async Task Siegerliste(bool seitenUmbruch, bool mitTabelle)
-    {
-        throw new NotImplementedException();
-    }
+
 }

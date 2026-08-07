@@ -393,7 +393,7 @@ public class TeilnehmerlistenService
         return SaveFile("Riegenliste.pdf", pdfBytes);
     }
 
-    public async Task<string> Siegerliste(bool seitenUmbruch, bool mitTabelle)
+    public async Task<string> Siegerliste(bool seitenUmbruch, bool mitTabelle, string? wettkampfnummer = null)
     {
         if (!_veranstaltungsDbService.IsVeranstaltungOpen)
         {
@@ -402,8 +402,11 @@ public class TeilnehmerlistenService
 
         var definition = await _appDataRepo.GetVeranstaltungsDefinition(_veranstaltungsService?.CurrentVeranstaltung?.VeranstaltungsDefinitionId);
         var teilnehmer = _veranstaltungsDbService.LoadTeilnehmer();
+        var gefilterteTeilnehmer = string.IsNullOrWhiteSpace(wettkampfnummer)
+            ? teilnehmer
+            : teilnehmer.Where(t => string.Equals(t.Wettkampfnummer, wettkampfnummer, StringComparison.OrdinalIgnoreCase)).ToList();
 
-        var vereinsnummern = teilnehmer
+        var vereinsnummern = gefilterteTeilnehmer
             .Select(t => t.Vereinsnummer)
             .Where(v => !string.IsNullOrWhiteSpace(v))
             .Distinct(StringComparer.OrdinalIgnoreCase)
@@ -415,7 +418,7 @@ public class TeilnehmerlistenService
             StringComparer.OrdinalIgnoreCase);
 
 
-        var gruppen = teilnehmer
+        var gruppen = gefilterteTeilnehmer
                 .OrderBy(t => t.Wettkampfnummer)
                 .GroupBy(t => string.IsNullOrWhiteSpace(t.Wettkampfnummer) ? "Ohne Wettkampf" : t.Wettkampfnummer)
                 .ToList();
