@@ -177,9 +177,22 @@
 
     <section class="template-preview card">
         <div class="card-body">
-            <h2 class="h5 mb-4">Vorschau</h2>
+            <div class="d-flex justify-content-between align-items-center gap-2 mb-4">
+                <h2 class="h5 mb-0">Vorschau</h2>
+                <button type="button"
+                        class="btn btn-outline-secondary btn-sm preview-background-button"
+                        aria-label="Hintergrundbild auswählen"
+                        title="Hintergrundbild auswählen"
+                        @onclick="OpenBackgroundImagePickerAsync">
+                    <img src="/icons/image.svg" alt="" />
+                </button>
+            </div>
             <div class="a4-preview">
                 <div class="a4-page" aria-label="DIN A4 Vorschaublatt">
+                    @if (!string.IsNullOrWhiteSpace(backgroundImagePath))
+                    {
+                        <img class="canvas-background" src="@backgroundImagePath" alt="" />
+                    }
                     @if (currentTemplate?.Felder is not null)
                     {
                         @foreach (var field in currentTemplate.Felder)
@@ -276,14 +289,18 @@
     private UrkundenTemplateFieldModel? selectedField;
     private bool isTemplateListOpen;
     private bool isImagePickerOpen;
+    private bool isBackgroundImagePicker;
     private bool isImageUploading;
     private bool imageUploadFailed;
     private string imageUploadMessage = string.Empty;
+    private string? backgroundImagePath;
     private List<string> imageFiles = [];
     private const string LastSelectedTemplateMetaDataKey = "LastSelectedUrkundenTemplateId";
+    private const string UrkundenBackgroundImageMetaDataKey = "UrkundenTemplateBackgroundImage";
 
     protected override async Task OnInitializedAsync()
     {
+        backgroundImagePath = await AppDataRepo.GetMetaDataValueAsync(UrkundenBackgroundImageMetaDataKey);
         templates = await AppDataRepo.GetUrkundenTemplatesAsync();
         if (templates.Count > 0)
         {
@@ -423,8 +440,19 @@
 
     private Task OpenImagePickerAsync()
     {
+        return OpenImagePickerAsync(isBackgroundImagePicker: false);
+    }
+
+    private Task OpenBackgroundImagePickerAsync()
+    {
+        return OpenImagePickerAsync(isBackgroundImagePicker: true);
+    }
+
+    private Task OpenImagePickerAsync(bool isBackgroundImagePicker)
+    {
         RefreshImageFiles();
         imageUploadMessage = string.Empty;
+        this.isBackgroundImagePicker = isBackgroundImagePicker;
         isImagePickerOpen = true;
         return Task.CompletedTask;
     }
@@ -541,6 +569,14 @@
 
     private async Task SelectImageAsync(string fileName)
     {
+        if (isBackgroundImagePicker)
+        {
+            backgroundImagePath = $"/images/{Uri.EscapeDataString(fileName)}";
+            isImagePickerOpen = false;
+            await AppDataRepo.SaveMetaDataValueAsync(UrkundenBackgroundImageMetaDataKey, backgroundImagePath);
+            return;
+        }
+
         if (selectedField is null)
         {
             return;

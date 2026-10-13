@@ -121,16 +121,5 @@ public class AppDataDbContext : DbContext
     {
         Database.EnsureCreated();
 
-        // Ensure the metadata table exists in app databases created before this entity was added.
-        Database.ExecuteSqlRaw(@"
-CREATE TABLE IF NOT EXISTS Metadaten (
-    Id INTEGER NOT NULL CONSTRAINT PK_Metadaten PRIMARY KEY AUTOINCREMENT,
-    Name TEXT NOT NULL,
-    Wert TEXT NOT NULL
-);");
-
-        Database.ExecuteSqlRaw(@"
-CREATE UNIQUE INDEX IF NOT EXISTS IX_Metadaten_Name
-ON Metadaten (Name);");
     }
 }
