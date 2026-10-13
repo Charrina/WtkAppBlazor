@@ -15,10 +15,18 @@
 <div class="urkunden-template-grid">
     <section class="template-config card">
         <div class="card-body">
-            <h2 class="h5 mb-4">Template auswählen</h2>
+            <div class="d-flex justify-content-between align-items-center gap-2 mb-4">
+                <h2 class="h5 mb-0">Template</h2>
+                <div class="d-flex gap-2">
+                    <button class="btn btn-outline-primary btn-sm" type="button" @onclick="CreateNewTemplateAsync">Neu</button>
+                    @if (currentTemplate is not null)
+                    {
+                        <button class="btn btn-outline-danger btn-sm" type="button" @onclick="DeleteCurrentTemplateAsync">Löschen</button>
+                    }
+                </div>
+            </div>
 
             <div class="mb-3">
-                <label class="form-label" for="templateSelect">Template</label>
                 <div class="template-combobox">
                     <div class="input-group">
                         <input id="templateSelect"
@@ -60,89 +68,30 @@
                 </div>
             </div>
 
-            <div class="mb-3 d-flex gap-2">
-                <button class="btn btn-outline-primary" type="button" @onclick="CreateNewTemplateAsync">Neu</button>
-                @if (currentTemplate is not null)
-                {
-                    <button class="btn btn-outline-danger" type="button" @onclick="DeleteCurrentTemplateAsync">Löschen</button>
-                }
+            <div class="d-flex justify-content-between align-items-center mt-4 mb-3">
+                <h2 class="h5 mb-0">Felder</h2>
+                <button class="btn btn-outline-primary btn-sm" @onclick="AddField">Feld hinzufügen</button>
             </div>
-
-            <h2 class="h5 mt-4 mb-3">Felder</h2>
 
             @if (currentTemplate?.Felder is { Count: > 0 })
             {
                 <div class="field-list">
                     @foreach (var field in currentTemplate.Felder)
                     {
-                        <div class="field-card border rounded p-3 mb-3">
-                            <div class="d-flex justify-content-between align-items-center mb-2">
-                                <strong>@field.Name</strong>
-                                <span class="badge bg-secondary">@field.Typ</span>
-                            </div>
-
-                            <div class="mb-2">
-                                <label class="form-label">Name</label>
-                                <input class="form-control form-control-sm" @bind="field.Name" />
-                            </div>
-
-                            <div class="mb-2">
-                                <label class="form-label">Typ</label>
-                                <select class="form-select form-select-sm" @bind="field.Typ">
-                                    <option value="Textfeld">Textfeld</option>
-                                    <option value="Bildfeld">Bildfeld</option>
-                                </select>
-                            </div>
-
-                            <div class="row g-2">
-                                <div class="col-4">
-                                    <label class="form-label">X</label>
-                                    <input class="form-control form-control-sm" type="number" @bind="field.X" />
-                                </div>
-                                <div class="col-4">
-                                    <label class="form-label">Y</label>
-                                    <input class="form-control form-control-sm" type="number" @bind="field.Y" />
-                                </div>
-                                <div class="col-4">
-                                    <label class="form-label">Skalierung</label>
-                                    <input class="form-control form-control-sm" type="number" step="0.1" @bind="field.Skalierung" />
-                                </div>
-                            </div>
-
-                            @if (field.Typ == "Textfeld")
-                            {
-                                <div class="mt-2">
-                                    <label class="form-label">Text</label>
-                                    <input class="form-control form-control-sm" @bind="field.Text" />
-                                </div>
-                                <div class="row g-2 mt-2">
-                                    <div class="col-6">
-                                        <label class="form-label">Textgröße</label>
-                                        <input class="form-control form-control-sm" type="number" @bind="field.TextGroesse" />
-                                    </div>
-                                    <div class="col-6">
-                                        <label class="form-label">Font</label>
-                                        <input class="form-control form-control-sm" @bind="field.Font" />
-                                    </div>
-                                </div>
-                            }
-                            else
-                            {
-                                <div class="mt-2">
-                                    <label class="form-label">Pfad</label>
-                                    <input class="form-control form-control-sm" @bind="field.Pfad" />
-                                </div>
-                                <div class="row g-2 mt-2">
-                                    <div class="col-6">
-                                        <label class="form-label">Skalierung</label>
-                                        <input class="form-control form-control-sm" type="number" step="0.1" @bind="field.Skalierung" />
-                                    </div>
-                                    <div class="col-6">
-                                        <label class="form-label">Rotation</label>
-                                        <input class="form-control form-control-sm" type="number" step="1" @bind="field.Rotation" />
-                                    </div>
-                                </div>
-                            }
+                        <div class="field-list-item @(selectedField?.Id == field.Id ? "is-selected" : null)">
+                            <button type="button"
+                                    class="field-select"
+                                    aria-pressed="@(selectedField?.Id == field.Id)"
+                                    @onclick="() => SelectField(field)">
+                                <span class="text-truncate">@field.Name</span>
+                            </button>
+                            <button type="button"
+                                    class="btn btn-outline-danger field-delete"
+                                    aria-label="Feld @field.Name löschen"
+                                    title="Feld löschen"
+                                    @onclick="() => DeleteField(field)">
+                                🗑
+                            </button>
                         </div>
                     }
                 </div>
@@ -152,7 +101,78 @@
                 <div class="text-muted">Noch keine Felder vorhanden.</div>
             }
 
-            <button class="btn btn-outline-primary btn-sm mt-2" @onclick="AddField">Feld hinzufügen</button>
+            <div class="field-properties mt-4">
+                @if (selectedField is not null)
+                {
+                    <div class="mb-2">
+                        <label class="form-label">Name</label>
+                        <input class="form-control form-control-sm" @bind="selectedField.Name" />
+                    </div>
+
+                    <div class="mb-2">
+                        <label class="form-label">Typ</label>
+                        <select class="form-select form-select-sm" @bind="selectedField.Typ">
+                            <option value="Textfeld">Textfeld</option>
+                            <option value="Bildfeld">Bildfeld</option>
+                        </select>
+                    </div>
+
+                    <div class="row g-2">
+                        <div class="col-4">
+                            <label class="form-label">X</label>
+                            <input class="form-control form-control-sm" type="number" @bind="selectedField.X" />
+                        </div>
+                        <div class="col-4">
+                            <label class="form-label">Y</label>
+                            <input class="form-control form-control-sm" type="number" @bind="selectedField.Y" />
+                        </div>
+                        <div class="col-4">
+                            <label class="form-label">Skalierung</label>
+                            <input class="form-control form-control-sm" type="number" step="0.1" @bind="selectedField.Skalierung" />
+                        </div>
+                    </div>
+
+                    @if (selectedField.Typ == "Textfeld")
+                    {
+                        <div class="mt-2">
+                            <label class="form-label">Text</label>
+                            <input class="form-control form-control-sm" @bind="selectedField.Text" />
+                        </div>
+                        <div class="row g-2 mt-2">
+                            <div class="col-6">
+                                <label class="form-label">Textgröße</label>
+                                <input class="form-control form-control-sm" type="number" @bind="selectedField.TextGroesse" />
+                            </div>
+                            <div class="col-6">
+                                <label class="form-label">Font</label>
+                                <input class="form-control form-control-sm" @bind="selectedField.Font" />
+                            </div>
+                        </div>
+                    }
+                    else
+                    {
+                        <div class="mt-2">
+                            <label class="form-label">Pfad</label>
+                            <input class="form-control form-control-sm" @bind="selectedField.Pfad" />
+                        </div>
+                        <div class="row g-2 mt-2">
+                            <div class="col-6">
+                                <label class="form-label">Skalierung</label>
+                                <input class="form-control form-control-sm" type="number" step="0.1" @bind="selectedField.Skalierung" />
+                            </div>
+                            <div class="col-6">
+                                <label class="form-label">Rotation</label>
+                                <input class="form-control form-control-sm" type="number" step="1" @bind="selectedField.Rotation" />
+                            </div>
+                        </div>
+                    }
+                }
+                else
+                {
+                    <div class="text-muted">Wähle ein Feld aus der Liste aus.</div>
+                }
+            </div>
+
         </div>
     </section>
 
@@ -171,6 +191,7 @@
     private string templateName = "neues template";
     private List<UrkundenTemplateModel> templates = [];
     private UrkundenTemplateModel? currentTemplate;
+    private UrkundenTemplateFieldModel? selectedField;
     private bool isTemplateListOpen;
 
     protected override async Task OnInitializedAsync()
@@ -189,6 +210,7 @@
     private void SelectTemplate(UrkundenTemplateModel template)
     {
         currentTemplate = template;
+        selectedField = null;
         templateName = template.Name;
     }
 
@@ -301,6 +323,20 @@
         SelectTemplate(currentTemplate);
     }
 
+    private void SelectField(UrkundenTemplateFieldModel field)
+    {
+        selectedField = field;
+    }
+
+    private void DeleteField(UrkundenTemplateFieldModel field)
+    {
+        currentTemplate?.Felder.Remove(field);
+        if (selectedField?.Id == field.Id)
+        {
+            selectedField = null;
+        }
+    }
+
     private void AddField()
     {
         if (currentTemplate is null)
@@ -308,10 +344,12 @@
             return;
         }
 
-        currentTemplate.Felder.Add(new UrkundenTemplateFieldModel
+        var field = new UrkundenTemplateFieldModel
         {
             Name = $"Feld {currentTemplate.Felder.Count + 1}",
             Typ = "Textfeld"
-        });
+        };
+        currentTemplate.Felder.Add(field);
+        selectedField = field;
     }
 }

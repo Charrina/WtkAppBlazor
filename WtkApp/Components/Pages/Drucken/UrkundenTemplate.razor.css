@@ -12,11 +12,52 @@
 .field-list {
     display: flex;
     flex-direction: column;
-    gap: 0.75rem;
+    max-height: 16rem;
+    overflow-y: auto;
+    gap: 0.5rem;
 }
 
-.field-card {
+.field-list-item {
+    display: flex;
+    align-items: stretch;
+    gap: 0.5rem;
+    padding: 0.375rem;
     background: var(--bs-light-bg-subtle);
+    border: 1px solid var(--bs-border-color);
+    border-radius: 0.375rem;
+}
+
+.field-list-item.is-selected {
+    border-color: var(--bs-primary);
+    box-shadow: 0 0 0 1px var(--bs-primary);
+}
+
+.field-select {
+    display: flex;
+    flex: 1;
+    min-width: 0;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding: 0.375rem 0.5rem;
+    color: var(--bs-body-color);
+    text-align: left;
+    background: transparent;
+    border: 0;
+}
+
+.field-select:hover {
+    color: var(--bs-primary);
+}
+
+.field-delete {
+    flex: 0 0 auto;
+    padding: 0.25rem 0.5rem;
+}
+
+.field-properties {
+    padding-top: 1rem;
+    border-top: 1px solid var(--bs-border-color);
 }
 
 .template-combobox {
