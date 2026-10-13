@@ -159,7 +159,7 @@ public class VeranstaltungsDbService : IDisposable
             }
             else
             {
-                context.Metadaten.Add(new VeranstaltungsMetadatum
+                context.Metadaten.Add(new MetaData
                 {
                     Name = kvp.Key,
                     Wert = kvp.Value

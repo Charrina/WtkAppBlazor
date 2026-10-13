@@ -21,6 +21,30 @@ public class AppDataRepo
         await _context.SaveChangesAsync();
     }
 
+    public async Task<string?> GetMetaDataValueAsync(string name)
+    {
+        return await _context.Metadaten
+            .AsNoTracking()
+            .Where(metadata => metadata.Name == name)
+            .Select(metadata => metadata.Wert)
+            .FirstOrDefaultAsync();
+    }
+
+    public async Task SaveMetaDataValueAsync(string name, string value)
+    {
+        var metadata = await _context.Metadaten.FirstOrDefaultAsync(item => item.Name == name);
+        if (metadata is null)
+        {
+            _context.Metadaten.Add(new MetaData { Name = name, Wert = value });
+        }
+        else
+        {
+            metadata.Wert = value;
+        }
+
+        await _context.SaveChangesAsync();
+    }
+
     public async Task<List<UrkundenTemplate>> GetUrkundenTemplatesAsync()
     {
         return await _context.UrkundenTemplates

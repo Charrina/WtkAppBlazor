@@ -2,7 +2,6 @@
 @rendermode InteractiveServer
 @layout MainLayout
 
-@using WtkApp.Models
 @using WtkApp.Services.Data
 @using System.Globalization
 @using System.IO
@@ -281,13 +280,18 @@
     private bool imageUploadFailed;
     private string imageUploadMessage = string.Empty;
     private List<string> imageFiles = [];
+    private const string LastSelectedTemplateMetaDataKey = "LastSelectedUrkundenTemplateId";
 
     protected override async Task OnInitializedAsync()
     {
         templates = await AppDataRepo.GetUrkundenTemplatesAsync();
         if (templates.Count > 0)
         {
-            SelectTemplate(templates[0]);
+            var savedTemplateId = await AppDataRepo.GetMetaDataValueAsync(LastSelectedTemplateMetaDataKey);
+            var lastSelectedTemplate = Guid.TryParse(savedTemplateId, out var templateId)
+                ? templates.FirstOrDefault(template => template.Id == templateId)
+                : null;
+            await SelectTemplateAsync(lastSelectedTemplate ?? templates[0]);
         }
         else
         {
@@ -295,11 +299,12 @@
         }
     }
 
-    private void SelectTemplate(UrkundenTemplateModel template)
+    private async Task SelectTemplateAsync(UrkundenTemplateModel template)
     {
         currentTemplate = template;
         selectedField = null;
         templateName = template.Name;
+        await AppDataRepo.SaveMetaDataValueAsync(LastSelectedTemplateMetaDataKey, template.Id.ToString());
     }
 
     private void OnTemplateNameInput(ChangeEventArgs e)
@@ -317,9 +322,9 @@
         isTemplateListOpen = !isTemplateListOpen;
     }
 
-    private void SelectTemplateFromList(UrkundenTemplateModel template)
+    private async Task SelectTemplateFromList(UrkundenTemplateModel template)
     {
-        SelectTemplate(template);
+        await SelectTemplateAsync(template);
         isTemplateListOpen = false;
     }
 
@@ -333,7 +338,7 @@
         templateName = currentTemplate.Name;
         await AppDataRepo.SaveUrkundenTemplateAsync(currentTemplate);
         templates = await AppDataRepo.GetUrkundenTemplatesAsync();
-        SelectTemplate(currentTemplate);
+        await SelectTemplateAsync(currentTemplate);
     }
 
     private async Task DeleteCurrentTemplateAsync()
@@ -354,7 +359,7 @@
             return;
         }
 
-        SelectTemplate(templates.First());
+        await SelectTemplateAsync(templates.First());
     }
 
     private async Task OnTemplateNameChanged(ChangeEventArgs e)
@@ -371,7 +376,7 @@
 
         if (existingTemplate is not null)
         {
-            SelectTemplate(existingTemplate);
+            await SelectTemplateAsync(existingTemplate);
             return;
         }
 
@@ -401,14 +406,14 @@
 
         if (existingTemplate is not null)
         {
-            SelectTemplate(existingTemplate);
+            await SelectTemplateAsync(existingTemplate);
             return;
         }
 
         currentTemplate.Name = trimmedName;
         await AppDataRepo.SaveUrkundenTemplateAsync(currentTemplate);
         templates = await AppDataRepo.GetUrkundenTemplatesAsync();
-        SelectTemplate(currentTemplate);
+        await SelectTemplateAsync(currentTemplate);
     }
 
     private void SelectField(UrkundenTemplateFieldModel field)

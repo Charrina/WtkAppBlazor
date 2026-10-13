@@ -53,6 +53,12 @@ builder.Services.AddSingleton<WtkApp.Services.VeranstaltungsService>();
 QuestPDF.Settings.License = LicenseType.Community;
 
 var app = builder.Build();
+using (var scope = app.Services.CreateScope())
+{
+    var appDataDbContext = scope.ServiceProvider.GetRequiredService<WtkApp.Services.Data.AppDataDbContext>();
+    appDataDbContext.Initialize();
+}
+
 app.Urls.Clear();
 app.Urls.Add("http://*:80");
 

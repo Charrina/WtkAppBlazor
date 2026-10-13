@@ -1,6 +1,6 @@
-namespace WtkApp.Models.Dto;
+namespace WtkApp.Models;
 
-public class VeranstaltungsMetadatum
+public class MetaData
 {
     public int Id { get; set; }
     public string Name { get; set; } = string.Empty;

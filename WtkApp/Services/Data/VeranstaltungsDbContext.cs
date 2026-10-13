@@ -1,6 +1,5 @@
 using Microsoft.EntityFrameworkCore;
 using WtkApp.Models;
-using WtkApp.Models.Dto;
 
 namespace WtkApp.Services.Data;
 
@@ -10,7 +9,7 @@ namespace WtkApp.Services.Data;
 /// </summary>
 public class VeranstaltungsDbContext : DbContext
 {
-    public DbSet<VeranstaltungsMetadatum> Metadaten { get; set; }
+    public DbSet<MetaData> Metadaten { get; set; }
     public DbSet<Teilnehmer> Teilnehmer { get; set; }
     public DbSet<Ergebnis> Ergebnisse { get; set; }
     public DbSet<Benutzer> Benutzer { get; set; }
@@ -35,19 +34,22 @@ public class VeranstaltungsDbContext : DbContext
         base.OnModelCreating(modelBuilder);
 
         // Metadaten-Tabelle: Speichert Veranstaltungsdaten als Key-Value-Paare
-        modelBuilder.Entity<VeranstaltungsMetadatum>()
+        modelBuilder.Entity<MetaData>()
             .HasKey(m => m.Id);
 
-        modelBuilder.Entity<VeranstaltungsMetadatum>()
+        modelBuilder.Entity<MetaData>()
+            .ToTable("Metadaten");
+
+        modelBuilder.Entity<MetaData>()
             .HasIndex(m => m.Name)
             .IsUnique();
 
-        modelBuilder.Entity<VeranstaltungsMetadatum>()
+        modelBuilder.Entity<MetaData>()
             .Property(m => m.Name)
             .IsRequired()
             .HasMaxLength(256);
 
-        modelBuilder.Entity<VeranstaltungsMetadatum>()
+        modelBuilder.Entity<MetaData>()
             .Property(m => m.Wert)
             .HasMaxLength(2000);
 

@@ -15,6 +15,7 @@ public class AppDataDbContext : DbContext
     public DbSet<VeranstaltungsDefinition> VeranstaltungsDefinitionen { get; set; }
     public DbSet<Disziplin> Disziplinen { get; set; }
     public DbSet<UrkundenTemplate> UrkundenTemplates { get; set; }
+    public DbSet<MetaData> Metadaten { get; set; }
 
     public AppDataDbContext(DbContextOptions<AppDataDbContext> options) : base(options) { }
 
@@ -71,6 +72,24 @@ public class AppDataDbContext : DbContext
         modelBuilder.Entity<UrkundenTemplate>()
             .HasKey(t => t.Id);
 
+        modelBuilder.Entity<MetaData>()
+            .ToTable("Metadaten")
+            .HasKey(m => m.Id);
+
+        modelBuilder.Entity<MetaData>()
+            .HasIndex(m => m.Name)
+            .IsUnique();
+
+        modelBuilder.Entity<MetaData>()
+            .Property(m => m.Name)
+            .IsRequired()
+            .HasMaxLength(256);
+
+        modelBuilder.Entity<MetaData>()
+            .Property(m => m.Wert)
+            .IsRequired()
+            .HasMaxLength(2000);
+
         modelBuilder.Entity<UrkundenTemplate>()
             .Property(t => t.Felder)
             .HasConversion(
@@ -96,5 +115,22 @@ public class AppDataDbContext : DbContext
         modelBuilder.Entity<Wettkampf>()
             .Property(w => w.Altersklasse)
             .HasConversion(alterConverter);
+    }
+
+    public void Initialize()
+    {
+        Database.EnsureCreated();
+
+        // Ensure the metadata table exists in app databases created before this entity was added.
+        Database.ExecuteSqlRaw(@"
+CREATE TABLE IF NOT EXISTS Metadaten (
+    Id INTEGER NOT NULL CONSTRAINT PK_Metadaten PRIMARY KEY AUTOINCREMENT,
+    Name TEXT NOT NULL,
+    Wert TEXT NOT NULL
+);");
+
+        Database.ExecuteSqlRaw(@"
+CREATE UNIQUE INDEX IF NOT EXISTS IX_Metadaten_Name
+ON Metadaten (Name);");
     }
 }
