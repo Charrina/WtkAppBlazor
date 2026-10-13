@@ -4,6 +4,7 @@
 
 @using WtkApp.Models
 @using WtkApp.Services.Data
+@using System.Globalization
 @using UrkundenTemplateModel = WtkApp.Models.UrkundenTemplate
 @using UrkundenTemplateFieldModel = WtkApp.Models.UrkundenTemplateField
 @inject AppDataRepo AppDataRepo
@@ -70,7 +71,7 @@
 
             <div class="d-flex justify-content-between align-items-center mt-4 mb-3">
                 <h2 class="h5 mb-0">Felder</h2>
-                <button class="btn btn-outline-primary btn-sm" @onclick="AddField">Feld hinzufügen</button>
+                <button class="btn btn-outline-primary btn-sm" @onclick="AddFieldAsync">Feld hinzufügen</button>
             </div>
 
             @if (currentTemplate?.Felder is { Count: > 0 })
@@ -106,12 +107,12 @@
                 {
                     <div class="mb-2">
                         <label class="form-label">Name</label>
-                        <input class="form-control form-control-sm" @bind="selectedField.Name" />
+                        <input class="form-control form-control-sm" @bind="selectedField.Name" @bind:event="oninput" @bind:after="SaveCurrentTemplateAsync" />
                     </div>
 
                     <div class="mb-2">
                         <label class="form-label">Typ</label>
-                        <select class="form-select form-select-sm" @bind="selectedField.Typ">
+                        <select class="form-select form-select-sm" @bind="selectedField.Typ" @bind:after="SaveCurrentTemplateAsync">
                             <option value="Textfeld">Textfeld</option>
                             <option value="Bildfeld">Bildfeld</option>
                         </select>
@@ -120,15 +121,15 @@
                     <div class="row g-2">
                         <div class="col-4">
                             <label class="form-label">X</label>
-                            <input class="form-control form-control-sm" type="number" @bind="selectedField.X" />
+                            <input class="form-control form-control-sm" type="number" @bind="selectedField.X" @bind:event="oninput" @bind:after="SaveCurrentTemplateAsync" />
                         </div>
                         <div class="col-4">
                             <label class="form-label">Y</label>
-                            <input class="form-control form-control-sm" type="number" @bind="selectedField.Y" />
+                            <input class="form-control form-control-sm" type="number" @bind="selectedField.Y" @bind:event="oninput" @bind:after="SaveCurrentTemplateAsync" />
                         </div>
                         <div class="col-4">
                             <label class="form-label">Skalierung</label>
-                            <input class="form-control form-control-sm" type="number" step="0.1" @bind="selectedField.Skalierung" />
+                            <input class="form-control form-control-sm" type="number" step="0.1" @bind="selectedField.Skalierung" @bind:event="oninput" @bind:after="SaveCurrentTemplateAsync" />
                         </div>
                     </div>
 
@@ -136,16 +137,16 @@
                     {
                         <div class="mt-2">
                             <label class="form-label">Text</label>
-                            <input class="form-control form-control-sm" @bind="selectedField.Text" />
+                            <input class="form-control form-control-sm" @bind="selectedField.Text" @bind:event="oninput" @bind:after="SaveCurrentTemplateAsync" />
                         </div>
                         <div class="row g-2 mt-2">
                             <div class="col-6">
                                 <label class="form-label">Textgröße</label>
-                                <input class="form-control form-control-sm" type="number" @bind="selectedField.TextGroesse" />
+                                <input class="form-control form-control-sm" type="number" @bind="selectedField.TextGroesse" @bind:event="oninput" @bind:after="SaveCurrentTemplateAsync" />
                             </div>
                             <div class="col-6">
                                 <label class="form-label">Font</label>
-                                <input class="form-control form-control-sm" @bind="selectedField.Font" />
+                                <input class="form-control form-control-sm" @bind="selectedField.Font" @bind:event="oninput" @bind:after="SaveCurrentTemplateAsync" />
                             </div>
                         </div>
                     }
@@ -153,16 +154,16 @@
                     {
                         <div class="mt-2">
                             <label class="form-label">Pfad</label>
-                            <input class="form-control form-control-sm" @bind="selectedField.Pfad" />
+                            <input class="form-control form-control-sm" @bind="selectedField.Pfad" @bind:event="oninput" @bind:after="SaveCurrentTemplateAsync" />
                         </div>
                         <div class="row g-2 mt-2">
                             <div class="col-6">
                                 <label class="form-label">Skalierung</label>
-                                <input class="form-control form-control-sm" type="number" step="0.1" @bind="selectedField.Skalierung" />
+                                <input class="form-control form-control-sm" type="number" step="0.1" @bind="selectedField.Skalierung" @bind:event="oninput" @bind:after="SaveCurrentTemplateAsync" />
                             </div>
                             <div class="col-6">
                                 <label class="form-label">Rotation</label>
-                                <input class="form-control form-control-sm" type="number" step="1" @bind="selectedField.Rotation" />
+                                <input class="form-control form-control-sm" type="number" step="1" @bind="selectedField.Rotation" @bind:event="oninput" @bind:after="SaveCurrentTemplateAsync" />
                             </div>
                         </div>
                     }
@@ -180,9 +181,43 @@
         <div class="card-body">
             <h2 class="h5 mb-4">Vorschau</h2>
             <div class="a4-preview">
-                <canvas class="a4-canvas" width="794" height="1123" aria-label="DIN A4 Vorschaublatt"></canvas>
+                <div class="a4-page" aria-label="DIN A4 Vorschaublatt">
+                    @if (currentTemplate?.Felder is not null)
+                    {
+                        @foreach (var field in currentTemplate.Felder)
+                        {
+                            <button type="button"
+                                    class="canvas-field @(field.Typ == "Textfeld" ? "canvas-field-text" : "canvas-field-image") @(selectedField?.Id == field.Id ? "is-selected" : null)"
+                                    style="@GetFieldStyle(field)"
+                                    aria-label="Feld auswählen: @field.Name"
+                                    aria-pressed="@(selectedField?.Id == field.Id)"
+                                    title="@field.Name"
+                                    @onclick="() => SelectField(field)">
+                                @if (field.Typ == "Textfeld")
+                                {
+                                    @if (string.IsNullOrEmpty(field.Text))
+                                    {
+                                        <span class="canvas-field-placeholder">@field.Name</span>
+                                    }
+                                    else
+                                    {
+                                        @field.Text
+                                    }
+                                }
+                                else if (!string.IsNullOrWhiteSpace(field.Pfad))
+                                {
+                                    <img src="@field.Pfad" alt="@field.Name" />
+                                }
+                                else
+                                {
+                                    <span class="canvas-image-placeholder">Bild</span>
+                                }
+                            </button>
+                        }
+                    }
+                </div>
             </div>
-            <div class="small text-muted mt-3">Leeres DIN A4-Blatt in der Vorschau</div>
+            <div class="small text-muted mt-3">Felder anklicken, um sie auszuwählen. Positionen und Darstellung folgen den Feldeigenschaften.</div>
         </div>
     </section>
 </div>
@@ -328,16 +363,18 @@
         selectedField = field;
     }
 
-    private void DeleteField(UrkundenTemplateFieldModel field)
+    private async Task DeleteField(UrkundenTemplateFieldModel field)
     {
         currentTemplate?.Felder.Remove(field);
         if (selectedField?.Id == field.Id)
         {
             selectedField = null;
         }
+
+        await SaveCurrentTemplateAsync();
     }
 
-    private void AddField()
+    private async Task AddFieldAsync()
     {
         if (currentTemplate is null)
         {
@@ -351,5 +388,32 @@
         };
         currentTemplate.Felder.Add(field);
         selectedField = field;
+        await SaveCurrentTemplateAsync();
+    }
+
+    private async Task SaveCurrentTemplateAsync()
+    {
+        if (currentTemplate is not null)
+        {
+            await AppDataRepo.SaveUrkundenTemplateAsync(currentTemplate);
+        }
+    }
+
+    private static string GetFieldStyle(UrkundenTemplateFieldModel field)
+    {
+        var font = new string((field.Font ?? string.Empty)
+            .Where(character => char.IsLetterOrDigit(character) || char.IsWhiteSpace(character) || character is '-' or '_')
+            .ToArray());
+        if (string.IsNullOrWhiteSpace(font))
+        {
+            font = "Arial";
+        }
+
+        return $"--field-x: {field.X.ToString(CultureInfo.InvariantCulture)}; " +
+               $"--field-y: {field.Y.ToString(CultureInfo.InvariantCulture)}; " +
+               $"--field-size: {field.TextGroesse.ToString(CultureInfo.InvariantCulture)}; " +
+               $"--field-scale: {field.Skalierung.ToString(CultureInfo.InvariantCulture)}; " +
+               $"--field-rotation: {field.Rotation.ToString(CultureInfo.InvariantCulture)}deg; " +
+               $"font-family: '{font}';";
     }
 }

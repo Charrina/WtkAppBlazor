@@ -104,14 +104,70 @@
     border-radius: 0.5rem;
 }
 
-.a4-canvas {
+.a4-page {
+    position: relative;
     width: 100%;
     max-width: 794px;
-    height: auto;
-    aspect-ratio: 1 / 1.414;
+    aspect-ratio: 794 / 1123;
+    overflow: hidden;
     background: #fff;
+    container-type: inline-size;
     box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.08), 0 10px 30px rgba(0, 0, 0, 0.08);
-    border: 1px solid #dcdcdc;
+}
+
+.canvas-field {
+    position: absolute;
+    top: calc(var(--field-y) * 0.089047%);
+    left: calc(var(--field-x) * 0.125945cqw);
+    box-sizing: border-box;
+    min-width: 1.5rem;
+    min-height: 1.5rem;
+    padding: 0.125rem;
+    color: #111;
+    line-height: 1.2;
+    text-align: left;
+    white-space: pre;
+    background: transparent;
+    border: 1px dashed transparent;
+    transform-origin: top left;
+    scale: var(--field-scale);
+    rotate: var(--field-rotation);
+    cursor: pointer;
+}
+
+.canvas-field-text {
+    font-size: calc(var(--field-size) * 0.125945cqw);
+}
+
+.canvas-field-image img {
+    display: block;
+    max-width: none;
+}
+
+.canvas-field.is-selected {
+    border-color: #dc3545;
+    border-style: dashed;
+}
+
+.canvas-field:focus-visible {
+    outline: 2px solid rgba(13, 110, 253, 0.65);
+    outline-offset: 2px;
+}
+
+.canvas-field-placeholder {
+    color: #6c757d;
+    font-style: italic;
+}
+
+.canvas-image-placeholder {
+    display: inline-flex;
+    min-width: 5rem;
+    min-height: 3rem;
+    align-items: center;
+    justify-content: center;
+    color: #6c757d;
+    background: #f1f3f5;
+    border: 1px solid #ced4da;
 }
 
 @media (max-width: 960px) {
