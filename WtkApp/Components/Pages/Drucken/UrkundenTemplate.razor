@@ -19,18 +19,45 @@
 
             <div class="mb-3">
                 <label class="form-label" for="templateSelect">Template</label>
-                <input id="templateSelect"
-                       class="form-control"
-                       list="templateNames"
-                       value="@templateName"
-                       @onchange="OnTemplateNameChanged"
-                       @onblur="SaveTemplateNameAsync" />
-                <datalist id="templateNames">
-                    @foreach (var template in templates)
+                <div class="template-combobox">
+                    <div class="input-group">
+                        <input id="templateSelect"
+                               class="form-control"
+                               role="combobox"
+                               aria-autocomplete="none"
+                               aria-haspopup="listbox"
+                               aria-expanded="@isTemplateListOpen"
+                               aria-controls="templateOptions"
+                               value="@templateName"
+                               @oninput="OnTemplateNameInput"
+                               @onfocus="OpenTemplateList"
+                               @onblur="SaveTemplateNameAsync" />
+                        <button class="btn btn-outline-secondary"
+                                type="button"
+                                aria-label="Template-Liste öffnen oder schließen"
+                                aria-expanded="@isTemplateListOpen"
+                                @onmousedown:preventDefault="true"
+                                @onclick="ToggleTemplateList">
+                            ▾
+                        </button>
+                    </div>
+                    @if (isTemplateListOpen)
                     {
-                        <option value="@template.Name"></option>
+                        <div id="templateOptions" class="template-options" role="listbox">
+                            @foreach (var template in templates)
+                            {
+                                <button type="button"
+                                        class="template-option"
+                                        role="option"
+                                        aria-selected="@(currentTemplate?.Id == template.Id)"
+                                        @onmousedown:preventDefault="true"
+                                        @onclick="() => SelectTemplateFromList(template)">
+                                    @template.Name
+                                </button>
+                            }
+                        </div>
                     }
-                </datalist>
+                </div>
             </div>
 
             <div class="mb-3">
@@ -140,6 +167,7 @@
     private string templateName = "neues template";
     private List<UrkundenTemplateModel> templates = [];
     private UrkundenTemplateModel? currentTemplate;
+    private bool isTemplateListOpen;
 
     protected override async Task OnInitializedAsync()
     {
@@ -158,6 +186,27 @@
     {
         currentTemplate = template;
         templateName = template.Name;
+    }
+
+    private void OnTemplateNameInput(ChangeEventArgs e)
+    {
+        templateName = e.Value?.ToString() ?? string.Empty;
+    }
+
+    private void OpenTemplateList()
+    {
+        isTemplateListOpen = true;
+    }
+
+    private void ToggleTemplateList()
+    {
+        isTemplateListOpen = !isTemplateListOpen;
+    }
+
+    private void SelectTemplateFromList(UrkundenTemplateModel template)
+    {
+        SelectTemplate(template);
+        isTemplateListOpen = false;
     }
 
     private async Task CreateNewTemplateAsync()
