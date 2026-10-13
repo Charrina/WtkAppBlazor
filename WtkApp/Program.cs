@@ -122,6 +122,7 @@ app.Use(async (context, next) =>
 app.UseAntiforgery();
 app.UseAuthorization();
 
+app.UseStaticFiles();
 app.MapStaticAssets();
 app.MapRazorComponents<App>()
     .AddInteractiveServerRenderMode();
