@@ -1,6 +1,7 @@
 @page "/drucken/urkunden-template"
 @rendermode InteractiveServer
 @layout MainLayout
+@implements IAsyncDisposable
 
 @using WtkApp.Services.Data
 @using System.Globalization
@@ -9,6 +10,7 @@
 @using UrkundenTemplateFieldModel = WtkApp.Models.UrkundenTemplateField
 @inject AppDataRepo AppDataRepo
 @inject IWebHostEnvironment WebHostEnvironment
+@inject IJSRuntime JSRuntime
 
 <PageTitle>Urkunden Template</PageTitle>
 
@@ -188,7 +190,7 @@
                 </button>
             </div>
             <div class="a4-preview">
-                <div class="a4-page" aria-label="DIN A4 Vorschaublatt">
+                <div class="a4-page" aria-label="DIN A4 Vorschaublatt" @ref="a4PageRef">
                     @if (!string.IsNullOrWhiteSpace(backgroundImagePath))
                     {
                         <img class="canvas-background" src="@backgroundImagePath" alt="" />
@@ -200,6 +202,9 @@
                             <button type="button"
                                     class="canvas-field @(field.Typ == "Textfeld" ? "canvas-field-text" : "canvas-field-image") @(selectedField?.Id == field.Id ? "is-selected" : null)"
                                     style="@GetFieldStyle(field)"
+                                    data-field-id="@field.Id"
+                                    data-field-x="@field.X"
+                                    data-field-y="@field.Y"
                                     aria-label="Feld auswählen: @field.Name"
                                     aria-pressed="@(selectedField?.Id == field.Id)"
                                     title="@field.Name"
@@ -228,7 +233,7 @@
                     }
                 </div>
             </div>
-            <div class="small text-muted mt-3">Felder anklicken, um sie auszuwählen. Positionen und Darstellung folgen den Feldeigenschaften.</div>
+            <div class="small text-muted mt-3">Felder anklicken, um sie auszuwählen, oder mit der Maus verschieben.</div>
         </div>
     </section>
 </div>
@@ -295,6 +300,11 @@
     private string imageUploadMessage = string.Empty;
     private string? backgroundImagePath;
     private List<string> imageFiles = [];
+    private ElementReference a4PageRef;
+    private IJSObjectReference? canvasModule;
+    private DotNetObjectReference<UrkundenTemplate>? dotNetReference;
+    private const int CanvasWidth = 794;
+    private const int CanvasHeight = 1123;
     private const string LastSelectedTemplateMetaDataKey = "LastSelectedUrkundenTemplateId";
     private const string UrkundenBackgroundImageMetaDataKey = "UrkundenTemplateBackgroundImage";
 
@@ -314,6 +324,18 @@
         {
             await CreateNewTemplateAsync();
         }
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender)
+        {
+            return;
+        }
+
+        canvasModule = await JSRuntime.InvokeAsync<IJSObjectReference>("import", "./Components/Pages/Drucken/UrkundenTemplate.razor.js");
+        dotNetReference = DotNetObjectReference.Create(this);
+        await canvasModule.InvokeVoidAsync("initialize", a4PageRef, dotNetReference);
     }
 
     private async Task SelectTemplateAsync(UrkundenTemplateModel template)
@@ -436,6 +458,35 @@
     private void SelectField(UrkundenTemplateFieldModel field)
     {
         selectedField = field;
+    }
+
+    [JSInvokable]
+    public async Task CompleteCanvasDrag(string fieldId, double x, double y, bool moved)
+    {
+        if (!Guid.TryParse(fieldId, out var id) || currentTemplate?.Felder.FirstOrDefault(field => field.Id == id) is not { } field)
+        {
+            return;
+        }
+
+        selectedField = field;
+        if (moved)
+        {
+            field.X = Math.Clamp((int)Math.Round(x), 0, CanvasWidth);
+            field.Y = Math.Clamp((int)Math.Round(y), 0, CanvasHeight);
+            await SaveCurrentTemplateAsync();
+        }
+
+        await InvokeAsync(StateHasChanged);
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        dotNetReference?.Dispose();
+        if (canvasModule is not null)
+        {
+            await canvasModule.InvokeVoidAsync("dispose", a4PageRef);
+            await canvasModule.DisposeAsync();
+        }
     }
 
     private Task OpenImagePickerAsync()

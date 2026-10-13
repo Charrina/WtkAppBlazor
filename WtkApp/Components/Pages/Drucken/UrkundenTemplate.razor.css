@@ -211,6 +211,7 @@
     background: #fff;
     container-type: inline-size;
     box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.08), 0 10px 30px rgba(0, 0, 0, 0.08);
+    touch-action: none;
 }
 
 .canvas-background {
@@ -224,8 +225,8 @@
 
 .canvas-field {
     position: absolute;
-    top: calc(var(--field-y) * 0.089047%);
-    left: calc(var(--field-x) * 0.125945cqw);
+    top: calc((var(--field-y) + var(--drag-y, 0)) * 0.089047%);
+    left: calc((var(--field-x) + var(--drag-x, 0)) * 0.125945cqw);
     box-sizing: border-box;
     min-width: 1.5rem;
     min-height: 1.5rem;
@@ -238,7 +239,11 @@
     border: 1px dashed transparent;
     transform-origin: top left;
     rotate: var(--field-rotation);
-    cursor: pointer;
+    cursor: grab;
+}
+
+.canvas-field.is-dragging {
+    cursor: grabbing;
 }
 
 .canvas-field-text {
