@@ -1,0 +1,131 @@
+@implements IAsyncDisposable
+@using System.Globalization
+@using WtkApp.Models
+@inject IJSRuntime JSRuntime
+
+<div class="a4-preview">
+    <div class="a4-page" aria-label="DIN A4 Vorschaublatt" @ref="a4PageRef">
+        @if (!string.IsNullOrWhiteSpace(BackgroundImagePath))
+        {
+            <img @key="BackgroundImagePath" class="canvas-background" src="@BackgroundImagePath" alt="" />
+        }
+        @foreach (var field in Fields)
+        {
+            <button type="button"
+                    class="canvas-field @(field.Typ == "Textfeld" ? "canvas-field-text" : "canvas-field-image") @(SelectedFieldId == field.Id ? "is-selected" : null)"
+                    style="@GetFieldStyle(field)"
+                    data-field-id="@field.Id"
+                    data-field-x="@field.X"
+                    data-field-y="@field.Y"
+                    aria-label="Feld auswählen: @field.Name"
+                    aria-pressed="@(SelectedFieldId == field.Id)"
+                    title="@field.Name"
+                    @onclick="() => OnFieldSelected.InvokeAsync(field)">
+                @if (field.Typ == "Textfeld")
+                {
+                    @if (string.IsNullOrEmpty(field.Text))
+                    {
+                        <span class="canvas-field-placeholder">@field.Name</span>
+                    }
+                    else
+                    {
+                        @field.Text
+                    }
+                }
+                else if (!string.IsNullOrWhiteSpace(field.Pfad))
+                {
+                    <img src="@field.Pfad" alt="@field.Name" />
+                }
+                else
+                {
+                    <span class="canvas-image-placeholder">Bild</span>
+                }
+            </button>
+        }
+    </div>
+</div>
+<div class="small text-muted mt-3">Felder anklicken, um sie auszuwählen, oder mit der Maus verschieben.</div>
+
+@code {
+    private const int CanvasWidth = 794;
+    private const int CanvasHeight = 1123;
+    private ElementReference a4PageRef;
+    private IJSObjectReference? canvasModule;
+    private DotNetObjectReference<UrkundenCanvas>? dotNetReference;
+
+    [Parameter]
+    public IReadOnlyList<UrkundenTemplateField> Fields { get; set; } = [];
+
+    [Parameter]
+    public Guid? SelectedFieldId { get; set; }
+
+    [Parameter]
+    public string? BackgroundImagePath { get; set; }
+
+    [Parameter]
+    public EventCallback<UrkundenTemplateField> OnFieldSelected { get; set; }
+
+    [Parameter]
+    public EventCallback<UrkundenTemplateField> OnFieldPositionChanged { get; set; }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender)
+        {
+            return;
+        }
+
+        canvasModule = await JSRuntime.InvokeAsync<IJSObjectReference>("import", "./Components/Pages/Drucken/UrkundenCanvas.razor.js");
+        dotNetReference = DotNetObjectReference.Create(this);
+        await canvasModule.InvokeVoidAsync("initialize", a4PageRef, dotNetReference);
+    }
+
+    [JSInvokable]
+    public async Task CompleteCanvasDrag(string fieldId, double x, double y, bool moved)
+    {
+        if (!Guid.TryParse(fieldId, out var id) || Fields.FirstOrDefault(field => field.Id == id) is not { } field)
+        {
+            return;
+        }
+
+        if (moved)
+        {
+            field.X = Math.Clamp((int)Math.Round(x), 0, CanvasWidth);
+            field.Y = Math.Clamp((int)Math.Round(y), 0, CanvasHeight);
+        }
+
+        await OnFieldSelected.InvokeAsync(field);
+        if (moved)
+        {
+            await OnFieldPositionChanged.InvokeAsync(field);
+        }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        dotNetReference?.Dispose();
+        if (canvasModule is not null)
+        {
+            await canvasModule.InvokeVoidAsync("dispose", a4PageRef);
+            await canvasModule.DisposeAsync();
+        }
+    }
+
+    private static string GetFieldStyle(UrkundenTemplateField field)
+    {
+        var font = new string((field.Font ?? string.Empty)
+            .Where(character => char.IsLetterOrDigit(character) || char.IsWhiteSpace(character) || character is '-' or '_')
+            .ToArray());
+        if (string.IsNullOrWhiteSpace(font))
+        {
+            font = "Arial";
+        }
+
+        return $"--field-x: {field.X.ToString(CultureInfo.InvariantCulture)}; " +
+               $"--field-y: {field.Y.ToString(CultureInfo.InvariantCulture)}; " +
+               $"--field-size: {field.TextGroesse.ToString(CultureInfo.InvariantCulture)}; " +
+               $"--field-rotation: {field.Rotation.ToString(CultureInfo.InvariantCulture)}deg; " +
+               $"--field-scale: {field.Skalierung.ToString(CultureInfo.InvariantCulture)}; " +
+               $"font-family: '{font}';";
+    }
+}

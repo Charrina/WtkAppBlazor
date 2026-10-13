@@ -1,0 +1,200 @@
+@using Microsoft.AspNetCore.Components.Forms
+@inject IWebHostEnvironment WebHostEnvironment
+
+@if (IsOpen)
+{
+    <div class="image-picker-backdrop" role="presentation" @onclick="CloseAsync">
+        <section class="image-picker-dialog" role="dialog" aria-modal="true" aria-labelledby="imagePickerTitle" @onclick:stopPropagation="true">
+            <div class="image-picker-header">
+                <div>
+                    <h2 id="imagePickerTitle" class="h5 mb-1">Bild auswählen</h2>
+                    <div class="small text-muted">wwwroot/images</div>
+                </div>
+                <button type="button" class="btn-close" aria-label="Schließen" @onclick="CloseAsync"></button>
+            </div>
+            <div class="image-picker-content">
+                <div class="image-upload-row">
+                    <label class="form-label mb-1" for="imageUpload">Bild vom Dateisystem hochladen</label>
+                    <InputFile id="imageUpload"
+                               class="form-control form-control-sm"
+                               accept=".bmp,.gif,.jpeg,.jpg,.png,.webp"
+                               OnChange="UploadImageAsync"
+                               disabled="@isImageUploading" />
+                    <div class="form-text">BMP, GIF, JPEG, PNG oder WebP; maximal 10 MB.</div>
+                    @if (!string.IsNullOrWhiteSpace(imageUploadMessage))
+                    {
+                        <div class="small @(imageUploadFailed ? "text-danger" : "text-success")" role="status">@imageUploadMessage</div>
+                    }
+                </div>
+                @if (imageFiles.Count > 0)
+                {
+                    <div class="image-picker-list">
+                        @foreach (var imageFile in imageFiles)
+                        {
+                            <button type="button" class="image-picker-item" @onclick="() => SelectImageAsync(imageFile)">
+                                <img src="@($"/images/{Uri.EscapeDataString(imageFile)}")" alt="" />
+                                <span class="text-truncate">@imageFile</span>
+                            </button>
+                        }
+                    </div>
+                }
+                else
+                {
+                    <p class="text-muted mb-0">Im Ordner wwwroot/images wurden keine Bilddateien gefunden.</p>
+                }
+            </div>
+            <div class="image-picker-footer">
+                <button type="button" class="btn btn-secondary btn-sm" @onclick="CloseAsync">Abbrechen</button>
+            </div>
+        </section>
+    </div>
+}
+
+@code {
+    private bool wasOpen;
+    private bool isImageUploading;
+    private bool imageUploadFailed;
+    private string imageUploadMessage = string.Empty;
+    private List<string> imageFiles = [];
+
+    [Parameter]
+    public bool IsOpen { get; set; }
+
+    [Parameter]
+    public EventCallback OnClose { get; set; }
+
+    [Parameter]
+    public EventCallback<string> OnImageSelected { get; set; }
+
+    protected override void OnParametersSet()
+    {
+        if (IsOpen && !wasOpen)
+        {
+            RefreshImageFiles();
+            imageUploadMessage = string.Empty;
+        }
+
+        wasOpen = IsOpen;
+    }
+
+    private void RefreshImageFiles()
+    {
+        var imageDirectory = GetImageDirectory();
+        var supportedExtensions = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            ".bmp", ".gif", ".jpeg", ".jpg", ".png", ".webp"
+        };
+
+        imageFiles = Directory.Exists(imageDirectory)
+            ? Directory.EnumerateFiles(imageDirectory)
+                .Where(file => supportedExtensions.Contains(Path.GetExtension(file)))
+                .Select(Path.GetFileName)
+                .Where(fileName => !string.IsNullOrWhiteSpace(fileName))
+                .Select(fileName => fileName!)
+                .OrderBy(fileName => fileName, StringComparer.OrdinalIgnoreCase)
+                .ToList()
+            : [];
+    }
+
+    private async Task UploadImageAsync(InputFileChangeEventArgs e)
+    {
+        const long maxFileSize = 10 * 1024 * 1024;
+        var file = e.File;
+        var extension = Path.GetExtension(file.Name);
+        var supportedContentTypes = new Dictionary<string, string[]>(StringComparer.OrdinalIgnoreCase)
+        {
+            [".bmp"] = ["image/bmp", "image/x-ms-bmp"],
+            [".gif"] = ["image/gif"],
+            [".jpeg"] = ["image/jpeg"],
+            [".jpg"] = ["image/jpeg"],
+            [".png"] = ["image/png"],
+            [".webp"] = ["image/webp"]
+        };
+
+        imageUploadMessage = string.Empty;
+        imageUploadFailed = false;
+
+        if (!supportedContentTypes.TryGetValue(extension, out var contentTypes) ||
+            !contentTypes.Contains(file.ContentType, StringComparer.OrdinalIgnoreCase))
+        {
+            imageUploadMessage = "Bitte eine unterstützte Bilddatei auswählen.";
+            imageUploadFailed = true;
+            return;
+        }
+
+        if (file.Size > maxFileSize)
+        {
+            imageUploadMessage = "Die Bilddatei darf maximal 10 MB groß sein.";
+            imageUploadFailed = true;
+            return;
+        }
+
+        isImageUploading = true;
+        try
+        {
+            var imageDirectory = GetImageDirectory();
+            Directory.CreateDirectory(imageDirectory);
+
+            var originalName = Path.GetFileNameWithoutExtension(file.Name);
+            var safeName = new string(originalName
+                .Where(character => char.IsLetterOrDigit(character) || character is '-' or '_' or ' ')
+                .ToArray())
+                .Trim();
+            if (string.IsNullOrWhiteSpace(safeName))
+            {
+                safeName = "bild";
+            }
+
+            var destinationName = $"{safeName}{extension.ToLowerInvariant()}";
+            var destinationPath = Path.Combine(imageDirectory, destinationName);
+            var suffix = 1;
+            while (File.Exists(destinationPath))
+            {
+                destinationName = $"{safeName}-{suffix++}{extension.ToLowerInvariant()}";
+                destinationPath = Path.Combine(imageDirectory, destinationName);
+            }
+
+            await using var inputStream = file.OpenReadStream(maxAllowedSize: maxFileSize);
+            await using var outputStream = new FileStream(destinationPath, FileMode.CreateNew, FileAccess.Write, FileShare.None);
+            await inputStream.CopyToAsync(outputStream);
+
+            RefreshImageFiles();
+            imageUploadMessage = $"{destinationName} wurde hochgeladen. Jetzt in der Liste auswählen.";
+        }
+        catch (IOException)
+        {
+            imageUploadMessage = "Die Bilddatei konnte nicht gespeichert werden.";
+            imageUploadFailed = true;
+        }
+        catch (UnauthorizedAccessException)
+        {
+            imageUploadMessage = "Keine Berechtigung zum Speichern im Ordner wwwroot/images.";
+            imageUploadFailed = true;
+        }
+        catch (InvalidOperationException)
+        {
+            imageUploadMessage = "Die Bilddatei konnte nicht gelesen werden. Bitte erneut auswählen.";
+            imageUploadFailed = true;
+        }
+        finally
+        {
+            isImageUploading = false;
+        }
+    }
+
+    private string GetImageDirectory()
+    {
+        return Path.Combine(WebHostEnvironment.WebRootPath, "images");
+    }
+
+    private async Task SelectImageAsync(string fileName)
+    {
+        await OnImageSelected.InvokeAsync(fileName);
+        await OnClose.InvokeAsync();
+    }
+
+    private Task CloseAsync()
+    {
+        return OnClose.InvokeAsync();
+    }
+}
