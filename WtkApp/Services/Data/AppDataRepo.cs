@@ -56,6 +56,18 @@ public class AppDataRepo
         await _context.SaveChangesAsync();
     }
 
+    public async Task DeleteUrkundenTemplateAsync(UrkundenTemplate template)
+    {
+        var existing = await _context.UrkundenTemplates.FirstOrDefaultAsync(t => t.Id == template.Id);
+        if (existing is null)
+        {
+            return;
+        }
+
+        _context.UrkundenTemplates.Remove(existing);
+        await _context.SaveChangesAsync();
+    }
+
     public async Task<int> AddVeranstaltungAsync(Veranstaltung veranstaltung, WtkCreateState wtkCreateState)
     {
         // Vergleiche und aktualisiere Vereine
