@@ -1,8 +1,13 @@
 @page "/uebersicht"
 @page "/uebersicht/{veranstaltungsId:int}"
+@rendermode InteractiveServer
 @layout MainLayout
+@implements IAsyncDisposable
 @using WtkApp.Models
+@using WtkApp.Models.Dto
 @inject WtkApp.Services.VeranstaltungsService VeranstaltungsService
+@inject WtkApp.Services.RiegenlaufService RiegenlaufService
+@inject WtkApp.Services.VeranstaltungsDbService VeranstaltungsDbService
 
 <PageTitle>Übersicht - @(veranstaltung?.Name ?? "---")</PageTitle>
 
@@ -23,19 +28,78 @@ else if (veranstaltung is null)
 else
 {
     <div class="text-body-secondary">@veranstaltung.Ort - @veranstaltung.Veranstaltungstyp - @veranstaltung.ShortDate</div>
+
+    <section class="mt-4" aria-labelledby="riegenlauf-heading">
+        <h2 id="riegenlauf-heading" class="h4">Riegenlauf</h2>
+
+        @if (!string.IsNullOrWhiteSpace(riegenlaufError))
+        {
+            <div class="alert alert-danger">@riegenlaufError</div>
+        }
+        else if (geraeteKreise.Count == 0)
+        {
+            <p class="text-body-secondary">Für diese Veranstaltung ist noch kein Riegenlauf gespeichert.</p>
+        }
+        else
+        {
+            @foreach (var kreis in geraeteKreise)
+            {
+                <div class="table-responsive mb-3">
+                    <table class="table table-sm table-bordered align-middle">
+                        <caption class="caption-top small fw-semibold">@kreis.Name</caption>
+                        <thead>
+                            <tr>
+                                <th scope="col">Durchgang</th>
+                                @foreach (var disziplin in kreis.Disziplinen)
+                                {
+                                    <th scope="col">@disziplin</th>
+                                }
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var zeile in kreis.MatrixZeilen)
+                            {
+                                <tr>
+                                    <th scope="row">@zeile.Durchgang</th>
+                                    @for (var i = 0; i < zeile.RiegenZellen.Count; i++)
+                                    {
+                                        var zelle = zeile.RiegenZellen[i];
+                                        var disziplin = i < kreis.Disziplinen.Count ? kreis.Disziplinen[i] : string.Empty;
+                                        <td style="@GetCellProgressStyle(zelle, disziplin)"
+                                            title="@GetRatingTooltip(zelle, disziplin)">@FormatRiegen(zelle)</td>
+                                    }
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+        }
+    </section>
 }
 
 @code {
     [Parameter]
     public int? veranstaltungsId { get; set; }
     private Veranstaltung? veranstaltung;
+    private List<GeraeteKreis> geraeteKreise = [];
+    private Dictionary<string, int> wertungenProRiegeUndDisziplin = new(StringComparer.OrdinalIgnoreCase);
+    private Dictionary<string, int> teilnehmerProRiege = new(StringComparer.OrdinalIgnoreCase);
     private bool isLoading = true;
     private string? loadError;
+    private string? riegenlaufError;
+    private CancellationTokenSource? ratingMonitorCancellation;
+    private Task? ratingMonitorTask;
 
     protected override async Task OnParametersSetAsync()
     {
+        await StopRatingMonitorAsync();
         isLoading = true;
         loadError = null;
+        riegenlaufError = null;
+        geraeteKreise = [];
+        wertungenProRiegeUndDisziplin.Clear();
+        teilnehmerProRiege.Clear();
 
         try
         {
@@ -45,6 +109,20 @@ else
             }
 
             veranstaltung = VeranstaltungsService.CurrentVeranstaltung;
+            if (veranstaltung is not null)
+            {
+                try
+                {
+                    var riegenlaufState = await RiegenlaufService.LoadStateAsync();
+                    geraeteKreise = riegenlaufState.GeraeteKreise;
+                    RefreshRatingCounts();
+                    StartRatingMonitor();
+                }
+                catch (Exception ex)
+                {
+                    riegenlaufError = $"Fehler beim Laden des Riegenlaufs: {ex.Message}";
+                }
+            }
         }
         catch (Exception ex)
         {
@@ -54,5 +132,195 @@ else
         {
             isLoading = false;
         }
+    }
+
+    private static string FormatRiegen(RiegenlaufZelle zelle)
+    {
+        var nummern = string.Join(", ", zelle.RiegenNummern.Select(r => r.Nummer));
+        return string.IsNullOrEmpty(nummern) ? "–" : nummern;
+    }
+
+    private bool RefreshRatingCounts()
+    {
+        var teilnehmer = VeranstaltungsDbService.LoadTeilnehmer()
+            .Where(t => t.Riege > 0 && !string.IsNullOrWhiteSpace(t.PersonID))
+            .ToList();
+        var ergebnisse = VeranstaltungsDbService.LoadErgebnisse();
+        var neueTeilnehmerProRiege = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        var neueWertungenProRiegeUndDisziplin = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+
+        foreach (var gruppe in teilnehmer.GroupBy(t => $"R{t.Riege}", StringComparer.OrdinalIgnoreCase))
+        {
+            neueTeilnehmerProRiege[gruppe.Key] = gruppe.Count();
+        }
+
+        var disziplinen = geraeteKreise
+            .SelectMany(k => k.Disziplinen)
+            .Distinct(StringComparer.OrdinalIgnoreCase);
+
+        foreach (var person in teilnehmer)
+        {
+            foreach (var disziplin in disziplinen)
+            {
+                if (!ergebnisse.ContainsKey($"{person.PersonID}::{disziplin}"))
+                {
+                    continue;
+                }
+
+                var key = $"{person.Riege}::{disziplin}";
+                neueWertungenProRiegeUndDisziplin[key] = neueWertungenProRiegeUndDisziplin.GetValueOrDefault(key) + 1;
+            }
+        }
+
+        if (DictionariesEqual(teilnehmerProRiege, neueTeilnehmerProRiege)
+            && DictionariesEqual(wertungenProRiegeUndDisziplin, neueWertungenProRiegeUndDisziplin))
+        {
+            return false;
+        }
+
+        teilnehmerProRiege = neueTeilnehmerProRiege;
+        wertungenProRiegeUndDisziplin = neueWertungenProRiegeUndDisziplin;
+        return true;
+    }
+
+    private static bool DictionariesEqual(
+        Dictionary<string, int> current,
+        Dictionary<string, int> updated)
+    {
+        return current.Count == updated.Count
+            && current.All(entry => updated.TryGetValue(entry.Key, out var value) && value == entry.Value);
+    }
+
+    private void StartRatingMonitor()
+    {
+        if (ratingMonitorTask is not null)
+        {
+            return;
+        }
+
+        ratingMonitorCancellation = new CancellationTokenSource();
+        ratingMonitorTask = MonitorRatingsAsync(ratingMonitorCancellation.Token);
+    }
+
+    private async Task MonitorRatingsAsync(CancellationToken cancellationToken)
+    {
+        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(2));
+        using var cancellationRegistration = cancellationToken.Register(timer.Dispose);
+        while (await timer.WaitForNextTickAsync())
+        {
+            if (cancellationToken.IsCancellationRequested)
+            {
+                break;
+            }
+
+            await InvokeAsync(() =>
+            {
+                if (cancellationToken.IsCancellationRequested)
+                {
+                    return;
+                }
+
+                try
+                {
+                    if (RefreshRatingCounts())
+                    {
+                        StateHasChanged();
+                    }
+
+                    if (riegenlaufError?.StartsWith("Fehler beim Aktualisieren", StringComparison.Ordinal) == true)
+                    {
+                        riegenlaufError = null;
+                        StateHasChanged();
+                    }
+                }
+                catch (Exception ex)
+                {
+                    riegenlaufError = $"Fehler beim Aktualisieren der Wertungen: {ex.Message}";
+                    StateHasChanged();
+                }
+            });
+        }
+    }
+
+    private async Task StopRatingMonitorAsync()
+    {
+        if (ratingMonitorCancellation is null)
+        {
+            return;
+        }
+
+        await ratingMonitorCancellation.CancelAsync();
+        if (ratingMonitorTask is not null)
+        {
+            await ratingMonitorTask;
+        }
+
+        ratingMonitorCancellation.Dispose();
+        ratingMonitorCancellation = null;
+        ratingMonitorTask = null;
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        await StopRatingMonitorAsync();
+    }
+
+    private string GetRatingTooltip(RiegenlaufZelle zelle, string disziplin)
+    {
+        if (string.IsNullOrWhiteSpace(disziplin))
+        {
+            return "Keine Disziplin zugeordnet.";
+        }
+
+        if (zelle.RiegenNummern.Count == 0)
+        {
+            return $"{disziplin}: Keine Riege in dieser Zelle.";
+        }
+
+        var details = zelle.RiegenNummern.Select(riege =>
+        {
+            var nummer = riege.Nummer.StartsWith("R", StringComparison.OrdinalIgnoreCase)
+                ? riege.Nummer[1..]
+                : riege.Nummer;
+            var key = $"{nummer}::{disziplin}";
+            var anzahl = wertungenProRiegeUndDisziplin.GetValueOrDefault(key);
+            var teilnehmerAnzahl = teilnehmerProRiege.GetValueOrDefault(riege.Nummer);
+            return $"{riege.Nummer}: {anzahl} von {teilnehmerAnzahl} Teilnehmenden mit Wertung";
+        });
+
+        return $"{disziplin}{Environment.NewLine}{string.Join(Environment.NewLine, details)}";
+    }
+
+    private string GetCellProgressStyle(RiegenlaufZelle zelle, string disziplin)
+    {
+        if (string.IsNullOrWhiteSpace(disziplin) || zelle.RiegenNummern.Count == 0)
+        {
+            return string.Empty;
+        }
+
+        var teilnehmerGesamt = 0;
+        var wertungenGesamt = 0;
+        foreach (var riege in zelle.RiegenNummern)
+        {
+            var nummer = riege.Nummer.StartsWith("R", StringComparison.OrdinalIgnoreCase)
+                ? riege.Nummer[1..]
+                : riege.Nummer;
+            teilnehmerGesamt += teilnehmerProRiege.GetValueOrDefault(riege.Nummer);
+            wertungenGesamt += wertungenProRiegeUndDisziplin.GetValueOrDefault($"{nummer}::{disziplin}");
+        }
+
+        if (teilnehmerGesamt == 0)
+        {
+            return string.Empty;
+        }
+
+        var progress = Math.Clamp(wertungenGesamt / (double)teilnehmerGesamt * 100, 0, 100);
+        if (progress == 0)
+        {
+            return string.Empty;
+        }
+
+        var progressText = progress.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
+        return $"background-image: linear-gradient(rgba(var(--bs-success-rgb), 0.3), rgba(var(--bs-success-rgb), 0.3)); background-size: {progressText}% 100%; background-repeat: no-repeat;";
     }
 }

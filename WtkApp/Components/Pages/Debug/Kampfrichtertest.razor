@@ -161,10 +161,6 @@ else
         {
             await simulationTask;
         }
-        catch (OperationCanceledException)
-        {
-            // Absichtliches Beenden durch Stopp.
-        }
         finally
         {
             isRunning = false;
@@ -190,16 +186,24 @@ else
         while (!cancellationToken.IsCancellationRequested)
         {
             var delayMs = Random.Shared.Next(0, 3001);
-            await Task.Delay(delayMs, cancellationToken);
+            if (!await DelayOrCancellationAsync(TimeSpan.FromMilliseconds(delayMs), cancellationToken))
+            {
+                break;
+            }
 
             var randomTeilnehmer = teilnehmer[Random.Shared.Next(teilnehmer.Count)];
             var randomDisziplin = disziplinen[Random.Shared.Next(disziplinen.Count)];
             var wert = Math.Round((decimal)(Random.Shared.NextDouble() * 20d), 2)
                 .ToString("0.00", System.Globalization.CultureInfo.InvariantCulture);
 
-            await saveLock.WaitAsync(cancellationToken);
+            await saveLock.WaitAsync();
             try
             {
+                if (cancellationToken.IsCancellationRequested)
+                {
+                    break;
+                }
+
                 await VeranstaltungsDbService.SaveErgebnisAsync(randomTeilnehmer.PersonID, randomDisziplin, wert);
             }
             finally
@@ -225,6 +229,22 @@ else
         }
     }
 
+    private static async Task<bool> DelayOrCancellationAsync(TimeSpan delay, CancellationToken cancellationToken)
+    {
+        if (cancellationToken.IsCancellationRequested)
+        {
+            return false;
+        }
+
+        var delayTask = Task.Delay(delay);
+        var cancellationTask = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var registration = cancellationToken.Register(
+            static state => ((TaskCompletionSource)state!).TrySetResult(),
+            cancellationTask);
+
+        return await Task.WhenAny(delayTask, cancellationTask.Task) == delayTask;
+    }
+
     public async ValueTask DisposeAsync()
     {
         isDisposed = true;
@@ -235,10 +255,6 @@ else
             {
                 await simulationTask;
             }
-        }
-        catch (OperationCanceledException)
-        {
-            // Absichtliches Beenden beim Verlassen der Seite.
         }
         finally
         {
