@@ -2,10 +2,277 @@
 @rendermode InteractiveServer
 @layout MainLayout
 
+@using WtkApp.Models
+@inject WtkApp.Services.Data.AppDataRepo AppDataRepo
+@inject WtkApp.Services.VeranstaltungsDbService VeranstaltungsDbService
+@inject WtkApp.Services.UrkundenPdfService UrkundenPdfService
+
 <PageTitle>Urkunden</PageTitle>
 
 <h1>Urkunden</h1>
 
-<div class="alert alert-info">
-    Die Seite "Urkunden" ist angelegt.
+<div class="urkunden-grid">
+    <section class="urkunden-selection card" aria-labelledby="selection-title">
+        <div class="card-body">
+            <h2 id="selection-title" class="h5 mb-3">Auswahl</h2>
+
+            <fieldset class="mb-4">
+                <legend class="form-label">Urkunde erstellen für</legend>
+                <div class="btn-group w-100" role="group" aria-label="Auswahlart">
+                    <input class="btn-check"
+                           type="radio"
+                           name="urkunden-auswahl"
+                           id="auswahl-wettkampf"
+                           value="wettkampf"
+                           checked="@(selectionMode == "wettkampf")"
+                           @onchange='() => ChangeSelectionMode("wettkampf")' />
+                    <label class="btn btn-outline-primary" for="auswahl-wettkampf">Wettkampf</label>
+
+                    <input class="btn-check"
+                           type="radio"
+                           name="urkunden-auswahl"
+                           id="auswahl-teilnehmer"
+                           value="teilnehmer"
+                           checked="@(selectionMode == "teilnehmer")"
+                           @onchange='() => ChangeSelectionMode("teilnehmer")' />
+                    <label class="btn btn-outline-primary" for="auswahl-teilnehmer">Teilnehmer</label>
+                </div>
+            </fieldset>
+
+            <div class="form-check mb-4">
+                <input class="form-check-input"
+                       type="checkbox"
+                       id="urkunden-hintergrund"
+                       @bind="includeBackgroundImage"
+                       @bind:after="OnBackgroundOptionChangedAsync" />
+                <label class="form-check-label" for="urkunden-hintergrund">
+                    Hintergrundbild mitdrucken
+                </label>
+            </div>
+
+            @if (selectionMode == "wettkampf")
+            {
+                <div class="mb-3">
+                    <label class="form-label" for="wettkampf-auswahl">Wettkampf</label>
+                    <select class="form-select"
+                            id="wettkampf-auswahl"
+                            @bind="selectedWettkampfnummer"
+                            @bind:after="OnWettkampfChangedAsync">
+                        <option value="">Wettkampf auswählen …</option>
+                        @foreach (var wettkampf in wettkaempfe)
+                        {
+                            <option value="@wettkampf.Wettkampfnummer">
+                                @wettkampf.Wettkampfnummer – @wettkampf.Wettkampfname
+                            </option>
+                        }
+                    </select>
+                    @if (!string.IsNullOrWhiteSpace(selectedWettkampfnummer))
+                    {
+                        <div class="form-text">
+                            @teilnehmer.Count(teilnehmer => teilnehmer.Wettkampfnummer == selectedWettkampfnummer)
+                            Teilnehmer in diesem Wettkampf
+                        </div>
+                    }
+                </div>
+            }
+            else
+            {
+                <div class="mb-3">
+                    <label class="form-label" for="teilnehmer-auswahl">Teilnehmer</label>
+                    <select class="form-select"
+                            id="teilnehmer-auswahl"
+                            @bind="selectedPersonId"
+                            @bind:after="OnTeilnehmerChangedAsync">
+                        <option value="">Teilnehmer auswählen …</option>
+                        @foreach (var person in teilnehmer)
+                        {
+                            <option value="@person.PersonID">
+                                @person.Startnummer – @person.Vorname @person.Name
+                            </option>
+                        }
+                    </select>
+                </div>
+            }
+
+            @if (!VeranstaltungsDbService.IsVeranstaltungOpen)
+            {
+                <div class="alert alert-info mb-0">
+                    Öffne zuerst eine Veranstaltung, um Wettkämpfe oder Teilnehmer auszuwählen.
+                </div>
+            }
+            else if (selectionMode == "wettkampf" && wettkaempfe.Count == 0)
+            {
+                <div class="text-body-secondary">Für diese Veranstaltung sind keine Wettkämpfe vorhanden.</div>
+            }
+            else if (selectionMode == "teilnehmer" && teilnehmer.Count == 0)
+            {
+                <div class="text-body-secondary">Für diese Veranstaltung sind keine Teilnehmer vorhanden.</div>
+            }
+        </div>
+    </section>
+
+    <section class="urkunden-preview card" aria-labelledby="preview-title">
+        <div class="card-body">
+            <div class="d-flex align-items-center justify-content-between gap-2 mb-3">
+                <h2 id="preview-title" class="h5 mb-0">PDF-Vorschau</h2>
+                @if (!string.IsNullOrWhiteSpace(previewPdfUrl))
+                {
+                    <span class="badge text-bg-success">@previewPageCount Seite(n)</span>
+                }
+                else if (isGenerating)
+                {
+                    <span class="badge text-bg-primary">Wird erstellt …</span>
+                }
+                else
+                {
+                    <span class="badge text-bg-secondary">Noch keine PDF</span>
+                }
+            </div>
+
+            @if (!string.IsNullOrWhiteSpace(printError))
+            {
+                <div class="alert alert-danger" role="alert">@printError</div>
+            }
+
+            @if (!string.IsNullOrWhiteSpace(previewPdfUrl))
+            {
+                <iframe class="urkunden-pdf-frame" src="@previewPdfUrl" title="Urkunden PDF Vorschau"></iframe>
+            }
+            else if (isGenerating)
+            {
+                <div class="urkunden-preview-empty" role="status">
+                    <p class="fw-semibold mb-1">Urkunden werden erstellt …</p>
+                    <p class="text-body-secondary mb-0">Die PDF-Vorschau wird gleich angezeigt.</p>
+                </div>
+            }
+            else
+            {
+                <div class="urkunden-preview-empty" role="status">
+                    <div class="urkunden-preview-icon" aria-hidden="true">PDF</div>
+                    <p class="fw-semibold mb-1">Die Vorschau erscheint hier</p>
+                    <p class="text-body-secondary mb-0">
+                        Wähle links einen Wettkampf oder einen Teilnehmer aus.
+                    </p>
+                </div>
+            }
+        </div>
+    </section>
 </div>
+
+@code {
+    private string selectionMode = "wettkampf";
+    private string selectedWettkampfnummer = string.Empty;
+    private string selectedPersonId = string.Empty;
+    private List<Wettkampf> wettkaempfe = [];
+    private List<Teilnehmer> teilnehmer = [];
+    private string? previewPdfUrl;
+    private string? printError;
+    private int previewPageCount;
+    private bool isGenerating;
+    private bool includeBackgroundImage = false;
+    private int generationVersion;
+
+    protected override async Task OnInitializedAsync()
+    {
+        wettkaempfe = await AppDataRepo.GetWettkaempfeAsync();
+        if (VeranstaltungsDbService.IsVeranstaltungOpen)
+        {
+            teilnehmer = VeranstaltungsDbService.LoadTeilnehmer();
+        }
+    }
+
+    private void ChangeSelectionMode(string mode)
+    {
+        generationVersion++;
+        isGenerating = false;
+        selectionMode = mode;
+        previewPdfUrl = null;
+        printError = null;
+        previewPageCount = 0;
+    }
+
+    private Task OnWettkampfChangedAsync()
+    {
+        if (string.IsNullOrWhiteSpace(selectedWettkampfnummer))
+        {
+            generationVersion++;
+            previewPdfUrl = null;
+            printError = null;
+            previewPageCount = 0;
+            return Task.CompletedTask;
+        }
+
+        var selectedParticipants = teilnehmer
+            .Where(person => person.Wettkampfnummer == selectedWettkampfnummer)
+            .ToList();
+        return GeneratePdfAsync(selectedParticipants);
+    }
+
+    private Task OnTeilnehmerChangedAsync()
+    {
+        if (string.IsNullOrWhiteSpace(selectedPersonId))
+        {
+            generationVersion++;
+            previewPdfUrl = null;
+            printError = null;
+            previewPageCount = 0;
+            return Task.CompletedTask;
+        }
+
+        var person = teilnehmer.FirstOrDefault(participant => participant.PersonID == selectedPersonId);
+        return person is null
+            ? Task.CompletedTask
+            : GeneratePdfAsync([person]);
+    }
+
+    private Task OnBackgroundOptionChangedAsync()
+    {
+        return selectionMode == "wettkampf"
+            ? OnWettkampfChangedAsync()
+            : OnTeilnehmerChangedAsync();
+    }
+
+    private async Task GeneratePdfAsync(IReadOnlyCollection<Teilnehmer> selectedParticipants)
+    {
+        var currentGenerationVersion = ++generationVersion;
+        previewPdfUrl = null;
+        printError = null;
+        previewPageCount = 0;
+
+        if (selectedParticipants.Count == 0)
+        {
+            printError = "Für diese Auswahl sind keine Teilnehmer vorhanden.";
+            return;
+        }
+
+        isGenerating = true;
+        try
+        {
+            await Task.Yield();
+            if (currentGenerationVersion != generationVersion)
+            {
+                return;
+            }
+
+            var pdfPath = await UrkundenPdfService.CreatePdfAsync(selectedParticipants, includeBackgroundImage);
+            if (currentGenerationVersion != generationVersion)
+            {
+                return;
+            }
+
+            previewPdfUrl = $"{pdfPath}?ts={DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()}";
+            previewPageCount = selectedParticipants.Count;
+        }
+        catch (Exception exception)
+        {
+            printError = $"Die Urkunden-PDF konnte nicht erstellt werden: {exception.Message}";
+        }
+        finally
+        {
+            if (currentGenerationVersion == generationVersion)
+            {
+                isGenerating = false;
+            }
+        }
+    }
+}

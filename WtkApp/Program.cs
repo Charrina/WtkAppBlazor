@@ -45,6 +45,7 @@ builder.Services.AddDbContextFactory<WtkApp.Services.Data.AppDataDbContext>(opti
 builder.Services.AddScoped<WtkApp.Services.Data.AppDataRepo>();
 builder.Services.AddScoped<WtkApp.Services.RiegenlaufService>();
 builder.Services.AddScoped<WtkApp.Services.RiegenlaufPdfService>();
+builder.Services.AddScoped<WtkApp.Services.UrkundenPdfService>();
 builder.Services.AddScoped<WtkApp.Services.PrintPdfService>();
 builder.Services.AddScoped<WtkApp.Services.TeilnehmerlistenService>();
 builder.Services.AddScoped<WtkApp.Services.QrCodeService>();
