@@ -1,0 +1,255 @@
+@page "/debug/kampfrichtertest"
+@rendermode InteractiveServer
+@layout MainLayout
+@implements IAsyncDisposable
+@inject WtkApp.Services.VeranstaltungsDbService VeranstaltungsDbService
+@inject WtkApp.Services.VeranstaltungsService VeranstaltungsService
+@inject WtkApp.Services.Data.AppDataRepo AppDataRepo
+
+<PageTitle>Kampfrichtertest</PageTitle>
+
+<h1>Kampfrichtertest</h1>
+
+@if (!string.IsNullOrWhiteSpace(loadError))
+{
+    <div class="alert alert-danger">@loadError</div>
+}
+else
+{
+    <div class="row g-3 align-items-end mb-3">
+        <div class="col-12 col-md-4">
+            <label for="anzahlInput" class="form-label">Anzahl Kampfrichter</label>
+            <input id="anzahlInput" type="number" min="1" max="200" class="form-control" @bind="kampfrichterAnzahl" disabled="@isRunning" />
+        </div>
+        <div class="col-12 col-md-8 d-flex gap-2">
+            <button class="btn btn-primary" @onclick="StartSimulationAsync" disabled="@(!canStart)">Start</button>
+            <button class="btn btn-outline-secondary" @onclick="StopSimulation" disabled="@(!isRunning)">Stopp</button>
+        </div>
+    </div>
+
+    <div class="mb-3 text-body-secondary">
+        Teilnehmer: @teilnehmer.Count | Disziplinen: @disziplinen.Count | Laufend: @(isRunning ? "Ja" : "Nein") | Gespeicherte Werte: @gespeicherteWerte
+    </div>
+
+    <div class="table-responsive">
+        <table class="table table-sm align-middle">
+            <thead>
+                <tr>
+                    <th>Kampfrichter</th>
+                    <th>Aktionen</th>
+                    <th>Letzter Eintrag</th>
+                    <th>Status</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var status in statusByJudge.OrderBy(x => x.Key))
+                {
+                    <tr>
+                        <td>@status.Key</td>
+                        <td>@status.Value.Aktionen</td>
+                        <td>@status.Value.LastEntry</td>
+                        <td>@status.Value.State</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+}
+
+@code {
+    private int kampfrichterAnzahl = 5;
+    private bool isRunning;
+    private bool isDisposed;
+    private int gespeicherteWerte;
+    private string? loadError;
+    private readonly List<WtkApp.Models.Teilnehmer> teilnehmer = new();
+    private readonly List<string> disziplinen = new();
+    private readonly Dictionary<int, JudgeStatus> statusByJudge = new();
+    private readonly SemaphoreSlim saveLock = new(1, 1);
+    private CancellationTokenSource? cts;
+    private Task? simulationTask;
+
+    private bool canStart => !isRunning
+        && !isDisposed
+        && string.IsNullOrWhiteSpace(loadError)
+        && kampfrichterAnzahl > 0
+        && teilnehmer.Count > 0
+        && disziplinen.Count > 0;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            if (VeranstaltungsService.CurrentVeranstaltung is null)
+            {
+                loadError = "Keine Veranstaltung geladen.";
+                return;
+            }
+
+            if (!VeranstaltungsDbService.IsVeranstaltungOpen)
+            {
+                loadError = "Keine Veranstaltungsdatenbank geoeffnet.";
+                return;
+            }
+
+            var loadedTeilnehmer = VeranstaltungsDbService.LoadTeilnehmer()
+                .Where(t => !string.IsNullOrWhiteSpace(t.PersonID))
+                .ToList();
+
+            if (loadedTeilnehmer.Count == 0)
+            {
+                loadError = "Keine Teilnehmer vorhanden.";
+                return;
+            }
+
+            teilnehmer.AddRange(loadedTeilnehmer);
+
+            var veranstaltung = VeranstaltungsService.CurrentVeranstaltung;
+            var definitionen = await AppDataRepo.GetVeranstaltungsDefinitionenAsync();
+            var definition = definitionen.FirstOrDefault(d => d.Id == veranstaltung!.VeranstaltungsDefinitionId);
+
+            if (definition is null)
+            {
+                loadError = "Keine Veranstaltungsdefinition gefunden.";
+                return;
+            }
+
+            var disziplinIds = definition.Wettkaempfe
+                .SelectMany(w => w.Disziplinen)
+                .Distinct()
+                .ToList();
+
+            var loadedDisziplinen = await AppDataRepo.GetDisziplinenByIdsAsync(disziplinIds);
+            disziplinen.AddRange(loadedDisziplinen
+                .Select(d => d.Name)
+                .Where(n => !string.IsNullOrWhiteSpace(n))
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .Select(n => n!)
+                .OrderBy(n => n));
+
+            if (disziplinen.Count == 0)
+            {
+                loadError = "Keine Disziplinen gefunden.";
+            }
+        }
+        catch (Exception ex)
+        {
+            loadError = $"Fehler beim Laden: {ex.Message}";
+        }
+    }
+
+    private async Task StartSimulationAsync()
+    {
+        if (!canStart)
+        {
+            return;
+        }
+
+        isRunning = true;
+        gespeicherteWerte = 0;
+        statusByJudge.Clear();
+        cts = new CancellationTokenSource();
+
+        var tasks = Enumerable.Range(1, kampfrichterAnzahl)
+            .Select(judgeId => SimuliereKampfrichterAsync(judgeId, cts.Token))
+            .ToList();
+        simulationTask = Task.WhenAll(tasks);
+
+        await InvokeAsync(StateHasChanged);
+
+        try
+        {
+            await simulationTask;
+        }
+        catch (OperationCanceledException)
+        {
+            // Absichtliches Beenden durch Stopp.
+        }
+        finally
+        {
+            isRunning = false;
+            cts.Dispose();
+            cts = null;
+            if (!isDisposed)
+            {
+                await InvokeAsync(StateHasChanged);
+            }
+        }
+    }
+
+    private void StopSimulation()
+    {
+        cts?.Cancel();
+    }
+
+    private async Task SimuliereKampfrichterAsync(int judgeId, CancellationToken cancellationToken)
+    {
+        statusByJudge[judgeId] = new JudgeStatus { State = "Startet..." };
+        await InvokeAsync(StateHasChanged);
+
+        while (!cancellationToken.IsCancellationRequested)
+        {
+            var delayMs = Random.Shared.Next(0, 3001);
+            await Task.Delay(delayMs, cancellationToken);
+
+            var randomTeilnehmer = teilnehmer[Random.Shared.Next(teilnehmer.Count)];
+            var randomDisziplin = disziplinen[Random.Shared.Next(disziplinen.Count)];
+            var wert = Math.Round((decimal)(Random.Shared.NextDouble() * 20d), 2)
+                .ToString("0.00", System.Globalization.CultureInfo.InvariantCulture);
+
+            await saveLock.WaitAsync(cancellationToken);
+            try
+            {
+                await VeranstaltungsDbService.SaveErgebnisAsync(randomTeilnehmer.PersonID, randomDisziplin, wert);
+            }
+            finally
+            {
+                saveLock.Release();
+            }
+
+            gespeicherteWerte++;
+
+            if (statusByJudge.TryGetValue(judgeId, out var status))
+            {
+                status.Aktionen++;
+                status.LastEntry = $"{randomTeilnehmer.Name}, {randomTeilnehmer.Vorname} | {randomDisziplin}: {wert}";
+                status.State = $"Wartet {delayMs} ms";
+            }
+
+            await InvokeAsync(StateHasChanged);
+        }
+
+        if (statusByJudge.TryGetValue(judgeId, out var finalStatus))
+        {
+            finalStatus.State = "Gestoppt";
+        }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        isDisposed = true;
+        cts?.Cancel();
+        try
+        {
+            if (simulationTask is not null)
+            {
+                await simulationTask;
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            // Absichtliches Beenden beim Verlassen der Seite.
+        }
+        finally
+        {
+            saveLock.Dispose();
+        }
+    }
+
+    private sealed class JudgeStatus
+    {
+        public int Aktionen { get; set; }
+        public string LastEntry { get; set; } = "-";
+        public string State { get; set; } = "Bereit";
+    }
+}

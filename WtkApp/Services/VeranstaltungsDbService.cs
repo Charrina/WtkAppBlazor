@@ -445,6 +445,14 @@ public class VeranstaltungsDbService : IDisposable
                 StringComparer.OrdinalIgnoreCase);
     }
 
+    public async Task<int> ClearErgebnisseAsync()
+    {
+        EnsureVeranstaltungOpen();
+
+        await using var context = CreateContext();
+        return await context.Ergebnisse.ExecuteDeleteAsync();
+    }
+
     public async Task<string> SaveErgebnisAsync(string personId, string disziplin, string? wert, string? format = null)
     {
         EnsureVeranstaltungOpen();

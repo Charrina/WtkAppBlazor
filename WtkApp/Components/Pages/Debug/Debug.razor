@@ -1,0 +1,73 @@
+@page "/debug"
+@rendermode InteractiveServer
+@layout MainLayout
+@inject WtkApp.Services.VeranstaltungsDbService VeranstaltungsDbService
+@inject IJSRuntime JS
+
+<PageTitle>Debug</PageTitle>
+
+<h1>Debug</h1>
+<p>Diese Seite ist nur in der Entwicklungsumgebung über das Navigationsmenü erreichbar.</p>
+
+<div class="list-group">
+	<a class="list-group-item list-group-item-action" href="/debug/kampfrichtertest">
+		Kampfrichtertest
+	</a>
+	<a class="list-group-item list-group-item-action" href="/debug/riegendurchlauf">
+		Riegendurchlauf
+	</a>
+	<a class="list-group-item list-group-item-action @(canClear ? null : "disabled")"
+	   href="#" role="button" aria-disabled="@(!canClear)" tabindex="@(canClear ? 0 : -1)"
+	   title="Loescht alle Ergebnisse der aktuell geoeffneten Veranstaltung."
+	   @onclick="ClearErgebnisseAsync" @onclick:preventDefault>
+		Clear all Ergebnisse der aktuell geoeffneten Veranstaltung
+	</a>
+</div>
+
+@if (!string.IsNullOrWhiteSpace(clearError))
+{
+	<div class="alert alert-danger" role="alert">@clearError</div>
+}
+@if (!string.IsNullOrWhiteSpace(clearMessage))
+{
+	<div class="alert alert-success" role="status">@clearMessage</div>
+}
+
+@code {
+	private bool isClearing;
+	private string? clearError;
+	private string? clearMessage;
+	private bool canClear => !isClearing && VeranstaltungsDbService.IsVeranstaltungOpen;
+
+	private async Task ClearErgebnisseAsync()
+	{
+		if (!canClear)
+		{
+			return;
+		}
+
+		isClearing = true;
+		clearError = null;
+		clearMessage = null;
+
+		try
+		{
+			if (!await JS.InvokeAsync<bool>("confirm",
+				"Alle Ergebnisse der aktuell geoeffneten Veranstaltung unwiderruflich loeschen?"))
+			{
+				return;
+			}
+
+			var deletedCount = await VeranstaltungsDbService.ClearErgebnisseAsync();
+			clearMessage = $"{deletedCount} Ergebnisse geloescht.";
+		}
+		catch (Exception ex)
+		{
+			clearError = $"Fehler beim Loeschen der Ergebnisse: {ex.Message}";
+		}
+		finally
+		{
+			isClearing = false;
+		}
+	}
+}

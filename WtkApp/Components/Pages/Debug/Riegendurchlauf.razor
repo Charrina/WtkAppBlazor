@@ -1,0 +1,381 @@
+@page "/debug/riegendurchlauf"
+@rendermode InteractiveServer
+@layout MainLayout
+@implements IAsyncDisposable
+@using System.Globalization
+@using WtkApp.Models
+@using WtkApp.Models.Dto
+@inject WtkApp.Services.RiegenlaufService RiegenlaufService
+@inject WtkApp.Services.VeranstaltungsDbService VeranstaltungsDbService
+
+<PageTitle>Riegendurchlauf</PageTitle>
+
+<h1>Riegendurchlauf</h1>
+
+@if (isLoading)
+{
+    <p>Lade gespeicherten Riegenlauf...</p>
+}
+else if (!string.IsNullOrWhiteSpace(loadError))
+{
+    <div class="alert alert-danger" role="alert">@loadError</div>
+}
+else if (geraeteKreise.Count == 0)
+{
+    <div class="alert alert-info">Kein gespeicherter Riegenlauf vorhanden. Bitte zuerst einen Riegenlauf erstellen und speichern.</div>
+}
+else
+{
+    <div class="d-flex gap-2 mb-3">
+        <button type="button" class="btn btn-primary" @onclick="StartAsync" disabled="@(isRunning || isDisposed)">Start</button>
+        <button type="button" class="btn btn-outline-secondary" @onclick="Stop" disabled="@(!isRunning)">Stopp</button>
+    </div>
+    <p class="text-body-secondary">@simulationStatus | Gespeicherte Werte: @gespeicherteWerte</p>
+    @if (!string.IsNullOrWhiteSpace(simulationError))
+    {
+        <div class="alert alert-danger" role="alert">@simulationError</div>
+    }
+
+    <h2 class="h5 mb-3">Aktueller Durchgang: @aktuellerDurchgang</h2>
+
+    @for (var kreisIndex = 0; kreisIndex < geraeteKreise.Count; kreisIndex++)
+    {
+        var kreis = geraeteKreise[kreisIndex];
+        var geraete = kreis.Disziplinen
+            .Select((name, index) => (Name: name, Index: index))
+            .Where(d => IsGeraet(d.Name))
+            .ToList();
+        var durchgang = kreis.MatrixZeilen.ElementAtOrDefault(aktuellerDurchgang - 1);
+
+        <section class="mb-4">
+            <h2 class="h5">@kreis.Name</h2>
+            @if (geraete.Count == 0)
+            {
+                <div class="alert alert-warning">In diesem Gerätekreis fehlen Geräte.</div>
+            }
+            else
+            {
+                <div class="table-responsive">
+                    <table class="table table-sm align-middle">
+                        <thead>
+                            <tr>
+                                <th>Kampfgericht</th>
+                                <th>Gerät</th>
+                                <th>Riege</th>
+                                <th>Teilnehmer</th>
+                                <th>Status</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @for (var i = 0; i < geraete.Count; i++)
+                            {
+                                var zelle = durchgang?.RiegenZellen.ElementAtOrDefault(geraete[i].Index);
+                                var riegen = zelle?.RiegenNummern
+                                    .Select(r => r.Nummer)
+                                    .Where(n => !string.IsNullOrWhiteSpace(n))
+                                    .ToList() ?? [];
+                                var status = statusByJudge.GetValueOrDefault((kreisIndex, geraete[i].Index));
+                                <tr>
+                                    <td>@(i + 1)</td>
+                                    <td>@geraete[i].Name</td>
+                                    <td>@(riegen.Count > 0 ? string.Join(", ", riegen) : "–")</td>
+                                    <td>@(status?.Teilnehmer ?? "–")</td>
+                                    <td>@(status?.Status ?? "Bereit")</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+        </section>
+    }
+}
+
+@code {
+    private bool isLoading = true;
+    private string? loadError;
+    private int aktuellerDurchgang = 1;
+    private List<GeraeteKreis> geraeteKreise = [];
+    private bool isRunning;
+    private bool isDisposed;
+    private int gespeicherteWerte;
+    private string simulationStatus = "Bereit";
+    private string? simulationError;
+    private readonly Dictionary<(int Kreis, int Geraet), KampfgerichtStatus> statusByJudge = [];
+    private readonly SemaphoreSlim saveLock = new(1, 1);
+    private CancellationTokenSource? cancellation;
+    private Task? simulationTask;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            var state = await RiegenlaufService.LoadStateAsync();
+            geraeteKreise = state.GeraeteKreise;
+        }
+        catch (Exception ex)
+        {
+            loadError = $"Fehler beim Laden des gespeicherten Riegenlaufs: {ex.Message}";
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private static bool IsGeraet(string name) =>
+        !string.IsNullOrWhiteSpace(name)
+        && !string.Equals(name, "Pause", StringComparison.OrdinalIgnoreCase);
+
+    private async Task StartAsync()
+    {
+        if (isRunning || isDisposed)
+        {
+            return;
+        }
+
+        isRunning = true;
+        aktuellerDurchgang = 1;
+        gespeicherteWerte = 0;
+        simulationError = null;
+        simulationStatus = "Lade Riegenlauf...";
+        statusByJudge.Clear();
+        cancellation = new CancellationTokenSource();
+        simulationTask = RunAsync(cancellation);
+        await simulationTask;
+    }
+
+    private void Stop()
+    {
+        simulationStatus = "Wird gestoppt...";
+        cancellation?.Cancel();
+    }
+
+    private async Task RunAsync(CancellationTokenSource source)
+    {
+        var token = source.Token;
+        try
+        {
+            if (token.IsCancellationRequested)
+            {
+                MarkStopped();
+                return;
+            }
+
+            var dbPath = VeranstaltungsDbService.CurrentDbPath;
+            var state = await RiegenlaufService.LoadStateAsync();
+            if (token.IsCancellationRequested)
+            {
+                MarkStopped();
+                return;
+            }
+            EnsureSameVeranstaltung(dbPath);
+            geraeteKreise = state.GeraeteKreise;
+            if (geraeteKreise.Count == 0 || !geraeteKreise.Any(k => k.Disziplinen.Any(IsGeraet)))
+            {
+                throw new InvalidOperationException("Kein gespeicherter Riegenlauf mit Geräten vorhanden.");
+            }
+
+            var teilnehmerByRiege = VeranstaltungsDbService.LoadTeilnehmer()
+                .Where(t => t.Riege > 0)
+                .OrderBy(t => t.Startnummer)
+                .ThenBy(t => t.PersonID, StringComparer.Ordinal)
+                .GroupBy(t => $"R{t.Riege}")
+                .ToDictionary(g => g.Key, g => g.ToList(), StringComparer.OrdinalIgnoreCase);
+            var durchgangsAnzahl = geraeteKreise.Max(k => k.MatrixZeilen.Count);
+            if (durchgangsAnzahl == 0)
+            {
+                throw new InvalidOperationException("Der gespeicherte Riegenlauf enthält keine Durchgänge.");
+            }
+
+            for (var durchgang = 1; durchgang <= durchgangsAnzahl; durchgang++)
+            {
+                if (token.IsCancellationRequested)
+                {
+                    MarkStopped();
+                    return;
+                }
+                aktuellerDurchgang = durchgang;
+                simulationStatus = "Läuft";
+                statusByJudge.Clear();
+                var jobs = new List<(KampfgerichtStatus Status, string Geraet, List<Teilnehmer> Teilnehmer)>();
+
+                for (var k = 0; k < geraeteKreise.Count; k++)
+                {
+                    var kreis = geraeteKreise[k];
+                    var zeile = kreis.MatrixZeilen.ElementAtOrDefault(durchgang - 1);
+                    for (var d = 0; d < kreis.Disziplinen.Count; d++)
+                    {
+                        var geraet = kreis.Disziplinen[d];
+                        if (!IsGeraet(geraet))
+                        {
+                            continue;
+                        }
+
+                        var status = new KampfgerichtStatus();
+                        statusByJudge[(k, d)] = status;
+                        var zugeordneteTeilnehmer = new List<Teilnehmer>();
+                        var zelle = zeile?.RiegenZellen.ElementAtOrDefault(d);
+                        if (zelle is not null)
+                        {
+                            foreach (var riege in zelle.RiegenNummern
+                                .Where(r => !string.IsNullOrWhiteSpace(r.Nummer))
+                                .DistinctBy(r => r.Nummer, StringComparer.OrdinalIgnoreCase))
+                            {
+                                if (!teilnehmerByRiege.TryGetValue(riege.Nummer, out var riegeTeilnehmer))
+                                {
+                                    throw new InvalidOperationException($"Keine Teilnehmer für {riege.Nummer} ({kreis.Name}, {geraet}) gefunden.");
+                                }
+                                zugeordneteTeilnehmer.AddRange(riegeTeilnehmer);
+                            }
+                        }
+
+                        status.Status = zugeordneteTeilnehmer.Count == 0
+                            ? "Keine Teilnehmer – wartet auf nächsten Durchgang"
+                            : "Bereit";
+                        jobs.Add((status, geraet, zugeordneteTeilnehmer));
+                    }
+                }
+
+                if (token.IsCancellationRequested)
+                {
+                    MarkStopped();
+                    return;
+                }
+
+                await RefreshAsync();
+                await Task.WhenAll(jobs.Select(job =>
+                    BewerteAsync(job.Status, job.Geraet, job.Teilnehmer, dbPath, source)));
+            }
+
+            if (token.IsCancellationRequested)
+            {
+                MarkStopped();
+            }
+            else
+            {
+                simulationStatus = "Abgeschlossen";
+                foreach (var status in statusByJudge.Values)
+                {
+                    status.Status = "Abgeschlossen";
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            source.Cancel();
+            simulationStatus = "Fehler";
+            simulationError = $"Fehler beim Riegendurchlauf: {ex.Message}";
+            foreach (var status in statusByJudge.Values)
+            {
+                status.Status = "Abgebrochen";
+            }
+        }
+        finally
+        {
+            isRunning = false;
+            cancellation = null;
+            source.Dispose();
+            await RefreshAsync();
+        }
+    }
+
+    private async Task BewerteAsync(KampfgerichtStatus status, string geraet,
+        List<Teilnehmer> teilnehmer, string? dbPath, CancellationTokenSource source)
+    {
+        var token = source.Token;
+        for (var i = 0; i < teilnehmer.Count; i++)
+        {
+            if (token.IsCancellationRequested)
+            {
+                return;
+            }
+            var current = teilnehmer[i];
+            var sekunden = Random.Shared.Next(10, 31);
+            status.Teilnehmer = $"{current.Startnummer}: {current.Name}, {current.Vorname}";
+            status.Status = $"Bewertet {i + 1}/{teilnehmer.Count} ({sekunden} s)";
+            await RefreshAsync();
+            if (!await DelayOrCancellationAsync(TimeSpan.FromSeconds(sekunden), token))
+            {
+                return;
+            }
+
+            var wert = Math.Round((decimal)(Random.Shared.NextDouble() * 20d), 2)
+                .ToString("0.00", CultureInfo.InvariantCulture);
+            await saveLock.WaitAsync();
+            try
+            {
+                if (token.IsCancellationRequested)
+                {
+                    return;
+                }
+                EnsureSameVeranstaltung(dbPath);
+                await VeranstaltungsDbService.SaveErgebnisAsync(current.PersonID, geraet, wert);
+                gespeicherteWerte++;
+            }
+            finally
+            {
+                saveLock.Release();
+            }
+        }
+
+        if (teilnehmer.Count > 0)
+        {
+            status.Teilnehmer = "–";
+            status.Status = "Fertig – wartet auf nächsten Durchgang";
+            await RefreshAsync();
+        }
+    }
+
+    private static async Task<bool> DelayOrCancellationAsync(TimeSpan delay, CancellationToken token)
+    {
+        if (token.IsCancellationRequested)
+        {
+            return false;
+        }
+
+        var delayTask = Task.Delay(delay);
+        var cancellationTask = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var registration = token.Register(
+            static state => ((TaskCompletionSource)state!).TrySetResult(),
+            cancellationTask);
+
+        return await Task.WhenAny(delayTask, cancellationTask.Task) == delayTask;
+    }
+
+    private void MarkStopped()
+    {
+        simulationStatus = "Gestoppt";
+        foreach (var status in statusByJudge.Values)
+        {
+            status.Status = "Gestoppt";
+        }
+    }
+
+    private void EnsureSameVeranstaltung(string? dbPath)
+    {
+        if (dbPath is null || !string.Equals(dbPath, VeranstaltungsDbService.CurrentDbPath, StringComparison.OrdinalIgnoreCase))
+        {
+            throw new InvalidOperationException("Die geöffnete Veranstaltung wurde während der Simulation geändert.");
+        }
+    }
+
+    private Task RefreshAsync() => isDisposed ? Task.CompletedTask : InvokeAsync(StateHasChanged);
+
+    public async ValueTask DisposeAsync()
+    {
+        isDisposed = true;
+        cancellation?.Cancel();
+        if (simulationTask is not null)
+        {
+            await simulationTask;
+        }
+        saveLock.Dispose();
+    }
+
+    private sealed class KampfgerichtStatus
+    {
+        public string Teilnehmer { get; set; } = "–";
+        public string Status { get; set; } = "Bereit";
+    }
+}

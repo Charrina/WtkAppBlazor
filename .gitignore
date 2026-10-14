@@ -21,6 +21,7 @@ _site/
 
 # Build results
 [Dd]ebug/
+!WtkApp/Components/Pages/Debug/
 [Dd]ebugPublic/
 [Rr]elease/
 [Rr]eleases/
