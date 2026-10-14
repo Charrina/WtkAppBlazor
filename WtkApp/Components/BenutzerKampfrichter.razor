@@ -73,9 +73,13 @@ else
                     <tbody>
                         @foreach (var t in riegeTeilnehmer)
                         {
-                            <tr>
+                            <tr class="@(t.Fehlt ? "teilnehmer-fehlt" : null)">
                                 <td>@t.Startnummer</td>
-                                <td>@t.Name, @t.Vorname</td>
+                                <td class="teilnehmer-name"
+                                    @oncontextmenu="() => ToggleFehltAsync(t.PersonID)"
+                                    @oncontextmenu:preventDefault>
+                                    @t.Name, @t.Vorname
+                                </td>
                                 <td class="p-0">
                                     @if (selectedDisziplinId > 0)
                                     {
@@ -93,6 +97,11 @@ else
                     </tbody>
                 </table>
             </div>
+
+            @if (!string.IsNullOrWhiteSpace(attendanceError))
+            {
+                <div class="alert alert-danger mt-2" role="alert">@attendanceError</div>
+            }
         }
     }
 }
@@ -118,6 +127,30 @@ else
     private Dictionary<string, InputFeedbackState> inputFeedbackByKey = [];
     private int selectedDisziplinId;
     private int selectedRiege;
+    private string? attendanceError;
+
+    private async Task ToggleFehltAsync(string personId)
+    {
+        attendanceError = null;
+        try
+        {
+            var teilnehmer = alleTeilnehmer.FirstOrDefault(t => t.PersonID == personId);
+            if (teilnehmer is null)
+                return;
+
+            var fehlt = !teilnehmer.Fehlt;
+            await VeranstaltungsDbService.UpdateTeilnehmerFlags(personId, teilnehmer.IstAK, fehlt);
+            teilnehmer.Fehlt = fehlt;
+        }
+        catch (Exception ex)
+        {
+            attendanceError = $"Fehlstatus konnte nicht gespeichert werden: {ex.Message}";
+        }
+        finally
+        {
+            await InvokeAsync(StateHasChanged);
+        }
+    }
 
     protected override async Task OnInitializedAsync()
     {

@@ -2,6 +2,26 @@
     transition: border-color 0.18s ease, box-shadow 0.18s ease;
 }
 
+.teilnehmer-name {
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+    touch-action: manipulation;
+}
+
+.teilnehmer-fehlt td {
+    position: relative;
+}
+
+.teilnehmer-fehlt td::after {
+    position: absolute;
+    inset: 50% 0 auto;
+    border-top: 1px solid currentColor;
+    content: "";
+    pointer-events: none;
+    z-index: 1;
+}
+
 .ergebnis-input.feedback-success-a {
     animation: input-feedback-success-a 1.4s ease-out;
 }
