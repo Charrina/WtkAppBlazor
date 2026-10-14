@@ -1,0 +1,37 @@
+@page "/drucken/variablen"
+@layout MainLayout
+@inject WtkApp.Services.TextVariablenService TextVariablenService
+
+<PageTitle>Textvariablen</PageTitle>
+
+<h1>Textvariablen</h1>
+
+<p>Diese Variablen können in Textfeldern von Urkundentemplates verwendet werden.</p>
+
+<table class="table table-striped align-middle">
+    <thead>
+        <tr>
+            <th scope="col">Variable</th>
+            <th scope="col">Übersetzung</th>
+            <th scope="col">Erklärung</th>
+        </tr>
+    </thead>
+    <tbody>
+        @foreach (var variable in TextVariablenService.VerfügbareVeranstaltungsVariablen)
+        {
+            <tr>
+                <td><code>@variable.Platzhalter</code></td>
+                <td>@TextVariablenService.ErsetzeVeranstaltungsVariablen(variable.Platzhalter)</td>
+                <td>@variable.Beschreibung</td>
+            </tr>
+        }
+        @foreach (var variable in TextVariablenService.VerfügbareTeilnehmerVariablen)
+        {
+            <tr>
+                <td><code>@variable.Platzhalter</code></td>
+                <td>@variable.Wert</td>
+                <td>@variable.Beschreibung</td>
+            </tr>
+        }
+    </tbody>
+</table>

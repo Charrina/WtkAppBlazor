@@ -2,6 +2,7 @@
 @using System.Globalization
 @using WtkApp.Models
 @inject IJSRuntime JSRuntime
+@inject WtkApp.Services.TextVariablenService TextVariablenService
 
 <div class="a4-preview">
     <div class="a4-page" aria-label="DIN A4 Vorschaublatt" @ref="a4PageRef">
@@ -29,7 +30,7 @@
                     }
                     else
                     {
-                        @field.Text
+                        @TextVariablenService.ErsetzeVeranstaltungsVariablen(field.Text, VeranstaltungsMetadaten)
                     }
                 }
                 else if (!string.IsNullOrWhiteSpace(field.Pfad))
@@ -61,6 +62,9 @@
 
     [Parameter]
     public string? BackgroundImagePath { get; set; }
+
+    [Parameter]
+    public IReadOnlyDictionary<string, string> VeranstaltungsMetadaten { get; set; } = new Dictionary<string, string>();
 
     [Parameter]
     public EventCallback<UrkundenTemplateField> OnFieldSelected { get; set; }

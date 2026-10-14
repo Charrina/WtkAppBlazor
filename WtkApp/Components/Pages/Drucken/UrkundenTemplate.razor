@@ -6,6 +6,7 @@
 @using UrkundenTemplateModel = WtkApp.Models.UrkundenTemplate
 @using UrkundenTemplateFieldModel = WtkApp.Models.UrkundenTemplateField
 @inject AppDataRepo AppDataRepo
+@inject WtkApp.Services.VeranstaltungsDbService VeranstaltungsDbService
 
 <PageTitle>Urkunden Template</PageTitle>
 
@@ -136,6 +137,10 @@
                         <div class="mt-2">
                             <label class="form-label">Text</label>
                             <input class="form-control form-control-sm" @bind="selectedField.Text" @bind:event="oninput" @bind:after="SaveCurrentTemplateAsync" />
+                            <a class="btn btn-link btn-sm p-0 mt-1"
+                               href="/drucken/variablen"
+                               target="_blank"
+                               rel="noopener noreferrer">Variablen</a>
                         </div>
                         <div class="row g-2 mt-2">
                             <div class="col-6">
@@ -187,6 +192,7 @@
             <UrkundenCanvas Fields="currentTemplate?.Felder ?? []"
                             SelectedFieldId="selectedField?.Id"
                             BackgroundImagePath="@backgroundImagePath"
+                            VeranstaltungsMetadaten="veranstaltungsMetadaten"
                             OnFieldSelected="SelectField"
                             OnFieldPositionChanged="SaveFieldPositionAsync" />
         </div>
@@ -206,11 +212,17 @@
     private bool isImagePickerOpen;
     private bool isBackgroundImagePicker;
     private string? backgroundImagePath;
+    private Dictionary<string, string> veranstaltungsMetadaten = new(StringComparer.Ordinal);
     private const string LastSelectedTemplateMetaDataKey = "LastSelectedUrkundenTemplateId";
     private const string UrkundenBackgroundImageMetaDataKey = "UrkundenTemplateBackgroundImage";
 
     protected override async Task OnInitializedAsync()
     {
+        if (VeranstaltungsDbService.IsVeranstaltungOpen)
+        {
+            veranstaltungsMetadaten = VeranstaltungsDbService.LoadVeranstaltungMetadaten();
+        }
+
         backgroundImagePath = await AppDataRepo.GetMetaDataValueAsync(UrkundenBackgroundImageMetaDataKey);
         templates = await AppDataRepo.GetUrkundenTemplatesAsync();
         if (templates.Count > 0)
