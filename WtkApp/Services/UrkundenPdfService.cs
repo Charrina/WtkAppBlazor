@@ -57,7 +57,8 @@ public class UrkundenPdfService
         var rankings = await GetParticipantRankingsAsync(teilnehmer);
         var participants = teilnehmer
             .Where(person => !ignoreZeroPointParticipants || rankings[person.PersonID].Total != 0m)
-            .OrderByDescending(person => rankings[person.PersonID].Total)
+            .OrderBy(person => person.IstAK)
+            .ThenByDescending(person => rankings[person.PersonID].Total)
             .ThenBy(person => person.Startnummer)
             .ToList();
 
@@ -135,9 +136,11 @@ public class UrkundenPdfService
             .Select(person => new
             {
                 person.PersonID,
+                person.IstAK,
                 Total = totalsByPerson.GetValueOrDefault(person.PersonID, 0m)
             })
-            .OrderByDescending(standing => standing.Total)
+            .OrderBy(standing => standing.IstAK)
+            .ThenByDescending(standing => standing.Total)
             .ThenBy(standing => standing.PersonID, StringComparer.Ordinal)
             .ToList();
 
@@ -147,8 +150,14 @@ public class UrkundenPdfService
         for (var index = 0; index < orderedStandings.Count; index++)
         {
             var standing = orderedStandings[index];
+            if (standing.IstAK)
+            {
+                rankings[standing.PersonID] = new ParticipantRanking(standing.Total, "AK");
+                continue;
+            }
+
             var place = standing.Total == previousTotal ? previousPlace : index + 1;
-            rankings[standing.PersonID] = new ParticipantRanking(standing.Total, place);
+            rankings[standing.PersonID] = new ParticipantRanking(standing.Total, place.ToString(CultureInfo.InvariantCulture));
             previousTotal = standing.Total;
             previousPlace = place;
         }
@@ -378,7 +387,7 @@ public class UrkundenPdfService
 
     private static string Escape(string value) => SecurityElement.Escape(value) ?? string.Empty;
 
-    private sealed record ParticipantRanking(decimal Total, int Place);
+    private sealed record ParticipantRanking(decimal Total, string Place);
 
     private sealed record LoadedImage(string ContentType, string Base64, int Width, int Height);
 

@@ -21,7 +21,7 @@ public class TextVariablenService
     private sealed record TeilnehmerVariable(
         string Platzhalter,
         string Beschreibung,
-        Func<Teilnehmer, decimal?, int?, string> Wert);
+        Func<Teilnehmer, decimal?, string?, string> Wert);
 
     private static readonly Teilnehmer MusterTeilnehmer = new()
     {
@@ -86,7 +86,7 @@ public class TextVariablenService
         new(
             "{TeilnehmerPlatz}",
             "Wird durch die Platzierung des Teilnehmers ersetzt.",
-            (_, _, platz) => platz?.ToString(CultureInfo.InvariantCulture) ?? string.Empty)
+            (_, _, platz) => platz ?? string.Empty)
     ];
 
     public IReadOnlyList<(string Platzhalter, string Beschreibung)> VerfügbareVeranstaltungsVariablen =>
@@ -98,7 +98,10 @@ public class TextVariablenService
         Array.AsReadOnly(TeilnehmerVariablen
             .Select(variable => (
                 variable.Platzhalter,
-                variable.Wert(MusterTeilnehmer, MusterGesamtpunkte, MusterPlatz),
+                variable.Wert(
+                    MusterTeilnehmer,
+                    MusterGesamtpunkte,
+                    MusterPlatz.ToString(CultureInfo.InvariantCulture)),
                 variable.Beschreibung))
             .ToArray());
 
@@ -107,6 +110,19 @@ public class TextVariablenService
         Teilnehmer teilnehmer,
         decimal? gesamtpunkte = null,
         int? platz = null)
+    {
+        return ErsetzeTeilnehmerVariablen(
+            text,
+            teilnehmer,
+            gesamtpunkte,
+            platz?.ToString(CultureInfo.InvariantCulture));
+    }
+
+    private static string ErsetzeTeilnehmerVariablen(
+        string text,
+        Teilnehmer teilnehmer,
+        decimal? gesamtpunkte,
+        string? platz)
     {
         foreach (var variable in TeilnehmerVariablen)
         {
@@ -148,6 +164,21 @@ public class TextVariablenService
         Teilnehmer teilnehmer,
         decimal? gesamtpunkte,
         int? platz = null)
+    {
+        return ErsetzeTextVariablen(
+            text,
+            veranstaltungsMetadaten,
+            teilnehmer,
+            gesamtpunkte,
+            platz?.ToString(CultureInfo.InvariantCulture));
+    }
+
+    public string ErsetzeTextVariablen(
+        string text,
+        IReadOnlyDictionary<string, string> veranstaltungsMetadaten,
+        Teilnehmer teilnehmer,
+        decimal? gesamtpunkte,
+        string? platz)
     {
         foreach (var variable in VeranstaltungsVariablen)
         {
