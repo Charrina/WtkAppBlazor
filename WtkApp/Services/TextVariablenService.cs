@@ -21,7 +21,7 @@ public class TextVariablenService
     private sealed record TeilnehmerVariable(
         string Platzhalter,
         string Beschreibung,
-        Func<Teilnehmer, decimal?, string> Wert);
+        Func<Teilnehmer, decimal?, int?, string> Wert);
 
     private static readonly Teilnehmer MusterTeilnehmer = new()
     {
@@ -34,6 +34,7 @@ public class TextVariablenService
     };
 
     private const decimal MusterGesamtpunkte = 48.75m;
+    private const int MusterPlatz = 3;
 
     private static readonly IReadOnlyList<VeranstaltungsVariable> VeranstaltungsVariablen =
     [
@@ -57,31 +58,35 @@ public class TextVariablenService
         new(
             "{TeilnehmerVorname}",
             "Wird durch den Vornamen des Teilnehmers ersetzt.",
-            (teilnehmer, _) => teilnehmer.Vorname),
+            (teilnehmer, _, _) => teilnehmer.Vorname),
         new(
             "{TeilnehmerNachname}",
             "Wird durch den Nachnamen des Teilnehmers ersetzt.",
-            (teilnehmer, _) => teilnehmer.Name),
+            (teilnehmer, _, _) => teilnehmer.Name),
         new(
             "{TeilnehmerName}",
             "Wird durch Vor- und Nachnamen des Teilnehmers ersetzt.",
-            (teilnehmer, _) => $"{teilnehmer.Vorname} {teilnehmer.Name}".Trim()),
+            (teilnehmer, _, _) => $"{teilnehmer.Vorname} {teilnehmer.Name}".Trim()),
         new(
             "{TeilnehmerGeburtsjahr}",
             "Wird durch den Jahrgang des Teilnehmers ersetzt.",
-            (teilnehmer, _) => teilnehmer.GetJahrgang()),
+            (teilnehmer, _, _) => teilnehmer.GetJahrgang()),
         new(
             "{TeilnehmerGeschlecht}",
             "Wird durch das Geschlecht des Teilnehmers ersetzt.",
-            (teilnehmer, _) => teilnehmer.Geschlecht),
+            (teilnehmer, _, _) => teilnehmer.Geschlecht),
         new(
             "{TeilnehmerStartnummer}",
             "Wird durch die Startnummer des Teilnehmers ersetzt.",
-            (teilnehmer, _) => teilnehmer.Startnummer.ToString(CultureInfo.InvariantCulture)),
+            (teilnehmer, _, _) => teilnehmer.Startnummer.ToString(CultureInfo.InvariantCulture)),
         new(
             "{TeilnehmerGesamtpunkte}",
             "Wird durch die Gesamtpunkte des Teilnehmers ersetzt.",
-            (_, gesamtpunkte) => gesamtpunkte?.ToString("00.00", CultureInfo.InvariantCulture) ?? string.Empty)
+            (_, gesamtpunkte, _) => gesamtpunkte?.ToString("00.00", CultureInfo.InvariantCulture) ?? string.Empty),
+        new(
+            "{TeilnehmerPlatz}",
+            "Wird durch die Platzierung des Teilnehmers ersetzt.",
+            (_, _, platz) => platz?.ToString(CultureInfo.InvariantCulture) ?? string.Empty)
     ];
 
     public IReadOnlyList<(string Platzhalter, string Beschreibung)> VerfügbareVeranstaltungsVariablen =>
@@ -93,17 +98,21 @@ public class TextVariablenService
         Array.AsReadOnly(TeilnehmerVariablen
             .Select(variable => (
                 variable.Platzhalter,
-                variable.Wert(MusterTeilnehmer, MusterGesamtpunkte),
+                variable.Wert(MusterTeilnehmer, MusterGesamtpunkte, MusterPlatz),
                 variable.Beschreibung))
             .ToArray());
 
-    public string ErsetzeTeilnehmerVariablen(string text, Teilnehmer teilnehmer, decimal? gesamtpunkte = null)
+    public string ErsetzeTeilnehmerVariablen(
+        string text,
+        Teilnehmer teilnehmer,
+        decimal? gesamtpunkte = null,
+        int? platz = null)
     {
         foreach (var variable in TeilnehmerVariablen)
         {
             text = text.Replace(
                 variable.Platzhalter,
-                variable.Wert(teilnehmer, gesamtpunkte),
+                variable.Wert(teilnehmer, gesamtpunkte, platz),
                 StringComparison.OrdinalIgnoreCase);
         }
 
@@ -130,14 +139,15 @@ public class TextVariablenService
         string text,
         IReadOnlyDictionary<string, string> veranstaltungsMetadaten)
     {
-        return ErsetzeTextVariablen(text, veranstaltungsMetadaten, MusterTeilnehmer, MusterGesamtpunkte);
+        return ErsetzeTextVariablen(text, veranstaltungsMetadaten, MusterTeilnehmer, MusterGesamtpunkte, MusterPlatz);
     }
 
     public string ErsetzeTextVariablen(
         string text,
         IReadOnlyDictionary<string, string> veranstaltungsMetadaten,
         Teilnehmer teilnehmer,
-        decimal? gesamtpunkte)
+        decimal? gesamtpunkte,
+        int? platz = null)
     {
         foreach (var variable in VeranstaltungsVariablen)
         {
@@ -159,6 +169,6 @@ public class TextVariablenService
             text = text.Replace(variable.Platzhalter, value, StringComparison.OrdinalIgnoreCase);
         }
 
-        return ErsetzeTeilnehmerVariablen(text, teilnehmer, gesamtpunkte);
+        return ErsetzeTeilnehmerVariablen(text, teilnehmer, gesamtpunkte, platz);
     }
 }
