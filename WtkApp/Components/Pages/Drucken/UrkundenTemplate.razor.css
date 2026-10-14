@@ -93,6 +93,12 @@
     background: var(--bs-tertiary-bg);
 }
 
+.variablen-button {
+    display: inline-flex;
+    align-items: center;
+}
+
+.variablen-button img,
 .preview-background-button img {
     display: block;
     width: 1.125rem;
