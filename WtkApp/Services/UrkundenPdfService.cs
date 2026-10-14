@@ -33,9 +33,10 @@ public class UrkundenPdfService
         _veranstaltungsDbService = veranstaltungsDbService;
     }
 
-    public async Task<string> CreatePdfAsync(
+    public async Task<UrkundenPdfResult> CreatePdfAsync(
         IReadOnlyCollection<Teilnehmer> teilnehmer,
-        bool includeBackgroundImage)
+        bool includeBackgroundImage,
+        bool ignoreZeroPointParticipants)
     {
         if (teilnehmer.Count == 0)
         {
@@ -55,9 +56,15 @@ public class UrkundenPdfService
             .ToDictionary(field => field.Id, field => LoadImage(field.Pfad)!);
         var rankings = await GetParticipantRankingsAsync(teilnehmer);
         var participants = teilnehmer
+            .Where(person => !ignoreZeroPointParticipants || rankings[person.PersonID].Total != 0m)
             .OrderByDescending(person => rankings[person.PersonID].Total)
             .ThenBy(person => person.Startnummer)
             .ToList();
+
+        if (participants.Count == 0)
+        {
+            throw new InvalidOperationException("Alle ausgewählten Teilnehmer haben 0 Punkte und wurden ignoriert.");
+        }
 
         var pdfBytes = Document.Create(document =>
         {
@@ -84,7 +91,7 @@ public class UrkundenPdfService
 
         var fileName = $"urkunden-{Guid.NewGuid():N}.pdf";
         File.WriteAllBytes(Path.Combine(pdfDirectory, fileName), pdfBytes);
-        return $"/pdf/{fileName}";
+        return new UrkundenPdfResult($"/pdf/{fileName}", participants.Count);
     }
 
     private async Task<UrkundenTemplate> GetSelectedTemplateAsync()
@@ -374,4 +381,6 @@ public class UrkundenPdfService
     private sealed record ParticipantRanking(decimal Total, int Place);
 
     private sealed record LoadedImage(string ContentType, string Base64, int Width, int Height);
+
+    public sealed record UrkundenPdfResult(string Url, int PageCount);
 }
