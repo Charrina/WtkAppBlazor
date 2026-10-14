@@ -5,6 +5,7 @@ public class ErgebnisTableDto
     required public string Name { get; init; }
     required public string Vorname { get; init; }
     required public string Verein { get; init; }
+    required public bool IstAK { get; init; }
     public Dictionary<string, decimal> Ergebnisse { get; private set; } = [];
     public decimal Gesamtpunkte { get; private set; } = 0;
     required public string Jahrgang { get; init; }

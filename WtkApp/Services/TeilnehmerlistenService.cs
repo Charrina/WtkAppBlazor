@@ -472,12 +472,16 @@ public class TeilnehmerlistenService
                                 Name = teilnehmer.Name,
                                 Vorname = teilnehmer.Vorname,
                                 Verein = GetVereinsname(teilnehmer.Vereinsnummer, vereinsnamen),
+                                IstAK = teilnehmer.IstAK,
                                 Jahrgang = teilnehmer.GetJahrgang()
                             };
                             ergebnisDto.SetErgebnisse(ergebnis?.ToList() ?? []);
                             ergebnisTable.Add(ergebnisDto);
                         }
-                        ergebnisTable = ergebnisTable.OrderByDescending(e => e.Gesamtpunkte).ToList();
+                        ergebnisTable = ergebnisTable
+                            .OrderBy(e => e.IstAK)
+                            .ThenByDescending(e => e.Gesamtpunkte)
+                            .ToList();
 
                         content.Item()
                                 .PaddingTop(0.35f, Unit.Centimetre)
@@ -527,7 +531,10 @@ public class TeilnehmerlistenService
 
                             foreach(var current in ergebnisTable)
                             {
-                                BodyCell(table, (ergebnisTable.Count(p => p.Gesamtpunkte > current.Gesamtpunkte) + 1).ToString());
+                                var place = current.IstAK
+                                    ? "AK"
+                                    : (ergebnisTable.Count(p => !p.IstAK && p.Gesamtpunkte > current.Gesamtpunkte) + 1).ToString();
+                                BodyCell(table, place);
                                 BodyCell(table, current.Name);
                                 BodyCell(table, current.Vorname);
                                 if (vereinsnummern.Count > 1)
@@ -603,4 +610,3 @@ public class TeilnehmerlistenService
         return $"/pdf/{filename}";
     }
 }
-
