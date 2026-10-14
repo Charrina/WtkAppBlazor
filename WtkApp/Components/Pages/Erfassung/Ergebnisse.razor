@@ -132,6 +132,9 @@ else
 }
 
 @code {
+    [SupplyParameterFromQuery(Name = "riege")]
+    public string? Riege { get; set; }
+
     private WtkApp.Models.Veranstaltung? veranstaltung;
     private List<WtkApp.Models.Teilnehmer> teilnehmer = new List<WtkApp.Models.Teilnehmer>();
     private bool isLoading = true;
@@ -269,6 +272,16 @@ List<int>>(StringComparer.OrdinalIgnoreCase);
                         g => g.First().Format,
                         StringComparer.OrdinalIgnoreCase);
             }
+
+            if (Riege is not null)
+            {
+                nameInput = string.Empty;
+                startnummerInput = string.Empty;
+                wettkampfnummerInput = string.Empty;
+                riegennummerInput = Riege;
+            }
+
+            await ApplySearchAsync();
         }
         catch (Exception ex)
         {

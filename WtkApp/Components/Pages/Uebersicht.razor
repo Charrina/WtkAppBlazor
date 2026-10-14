@@ -66,7 +66,24 @@ else
                                         var zelle = zeile.RiegenZellen[i];
                                         var disziplin = i < kreis.Disziplinen.Count ? kreis.Disziplinen[i] : string.Empty;
                                         <td style="@GetCellProgressStyle(zelle, disziplin)"
-                                            title="@GetRatingTooltip(zelle, disziplin)">@FormatRiegen(zelle)</td>
+                                            title="@GetRatingTooltip(zelle, disziplin)">
+                                            @if (zelle.RiegenNummern.Count == 0)
+                                            {
+                                                <span>–</span>
+                                            }
+                                            else
+                                            {
+                                                @for (var r = 0; r < zelle.RiegenNummern.Count; r++)
+                                                {
+                                                    var riege = zelle.RiegenNummern[r];
+                                                    if (r > 0)
+                                                    {
+                                                        <span>, </span>
+                                                    }
+                                                    <a href="@GetErgebnisseUrl(riege.Nummer)">@riege.Nummer</a>
+                                                }
+                                            }
+                                        </td>
                                     }
                                 </tr>
                             }
@@ -134,10 +151,12 @@ else
         }
     }
 
-    private static string FormatRiegen(RiegenlaufZelle zelle)
+    private static string GetErgebnisseUrl(string riegennummer)
     {
-        var nummern = string.Join(", ", zelle.RiegenNummern.Select(r => r.Nummer));
-        return string.IsNullOrEmpty(nummern) ? "–" : nummern;
+        var nummer = riegennummer.StartsWith("R", StringComparison.OrdinalIgnoreCase)
+            ? riegennummer[1..]
+            : riegennummer;
+        return $"erfassung/ergebnisse?riege={Uri.EscapeDataString(nummer)}";
     }
 
     private bool RefreshRatingCounts()

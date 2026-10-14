@@ -9,7 +9,7 @@ public class DisziplinenBuilder
         ["Gerätturnen"] =
             [
                 new Disziplin { Id = 1, Name = "Boden" },
-                new Disziplin { Id = 2, Name = "Seitpferd" },
+                new Disziplin { Id = 2, Name = "Pauschenpferd" },
                 new Disziplin { Id = 3, Name = "Ringe" },
                 new Disziplin { Id = 4, Name = "Sprung" },
                 new Disziplin { Id = 5, Name = "Barren" },
