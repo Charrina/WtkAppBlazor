@@ -95,6 +95,25 @@
             </div>
         </details>
 
+        <details class="nav-group" open="@ToggleNavMenu("einstellungen")">
+            <summary class="nav-link nav-group-summary" onclick="event.stopPropagation();">
+                <img src="@Assets["icons/settings.svg"]" alt="" aria-hidden="true" class="nav-menu-icon" /> Einstellungen
+            </summary>
+
+            <div class="nav-group-items">
+                <div class="nav-item px-3 nav-subitem">
+                    <NavLink class="nav-link" href="einstellungen/veranstaltungsdaten">
+                        <span class="bi bi-card-list" aria-hidden="true"></span> Veranstaltungsdaten
+                    </NavLink>
+                </div>
+                <div class="nav-item px-3 nav-subitem">
+                    <NavLink class="nav-link" href="einstellungen/wettkampfdaten">
+                        <span class="bi bi-card-list" aria-hidden="true"></span> Wettkampfdaten
+                    </NavLink>
+                </div>
+            </div>
+        </details>
+
         @if (string.Equals(HostEnvironment.EnvironmentName, "Development", StringComparison.OrdinalIgnoreCase))
         {
             <div class="nav-item px-3">

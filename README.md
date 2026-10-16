@@ -1,5 +1,23 @@
 # WtkBlazorApp
 
+## Veranstaltungsdaten
+
+Unter `/einstellungen/veranstaltungsdaten` werden bei geoeffneter Veranstaltung
+die Stammdaten angezeigt und beim Verlassen eines Feldes gespeichert.
+
+## Wettkampfdaten
+
+Unter `/einstellungen/wettkampfdaten` werden bei geoeffneter Veranstaltung
+die Wettkaempfe ihrer Veranstaltungsdefinition als Tabelle angezeigt.
+Ohne geoeffnete Veranstaltung kann im Kopfbereich eine Veranstaltungsdefinition
+ausgewaehlt werden, um deren Wettkaempfe einzusehen.
+Wettkampfnummer, Wettkampfname, Altersklasse und Geschlecht sind direkt in der
+Tabelle bearbeitbar und werden beim Verlassen eines Feldes gespeichert.
+Die Aenderungen gelten fuer alle Veranstaltungen mit derselben Definition.
+Altersklassen koennen leer bleiben oder als Alter (z. B. `8`) bzw. Bereich
+(z. B. `12-13`) zwischen 0 und 99 angegeben werden. Ungueltige Eingaben und
+Speicherfehler werden an der jeweiligen Zeile angezeigt.
+
 ## Kampfrichtertest
 
 Unter `/debug/kampfrichtertest` startet **Start** die Simulation und **Stopp**

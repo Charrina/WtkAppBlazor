@@ -57,6 +57,35 @@ public class VeranstaltungsService
         }
     }
 
+    public async Task UpdateVeranstaltungsdatenAsync(string name, string ort, DateTime datum)
+    {
+        int veranstaltungId;
+        lock (_sync)
+        {
+            veranstaltungId = _currentVeranstaltungId
+                ?? throw new InvalidOperationException("Es ist keine Veranstaltung aktiv.");
+        }
+
+        await using var dbContext = await _dbContextFactory.CreateDbContextAsync();
+        var veranstaltung = await dbContext.Veranstaltungen.FindAsync(veranstaltungId)
+            ?? throw new InvalidOperationException("Die aktive Veranstaltung wurde nicht gefunden.");
+
+        veranstaltung.Name = name;
+        veranstaltung.Ort = ort;
+        veranstaltung.Datum = datum;
+        await dbContext.SaveChangesAsync();
+
+        lock (_sync)
+        {
+            if (_currentVeranstaltungId == veranstaltungId && _currentVeranstaltung is not null)
+            {
+                _currentVeranstaltung.Name = name;
+                _currentVeranstaltung.Ort = ort;
+                _currentVeranstaltung.Datum = datum;
+            }
+        }
+    }
+
     public void Clear()
     {
         lock (_sync)
@@ -104,4 +133,3 @@ public class VeranstaltungsService
         }
     }
 }
-

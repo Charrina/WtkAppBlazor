@@ -1,0 +1,130 @@
+@page "/einstellungen/veranstaltungsdaten"
+@rendermode InteractiveServer
+@layout MainLayout
+@using System.ComponentModel.DataAnnotations
+@using WtkApp.Services
+@inject VeranstaltungsService VeranstaltungsService
+
+<PageTitle>Veranstaltungsdaten</PageTitle>
+
+<h1>Veranstaltungsdaten</h1>
+
+@if (veranstaltungsdaten is null)
+{
+    <div class="alert alert-info mt-3">
+        Es ist keine Veranstaltung geöffnet. Öffne zuerst eine Veranstaltung, um ihre Daten einzusehen oder zu ändern.
+    </div>
+}
+else
+{
+    <EditForm EditContext="editContext" class="mt-4">
+        <DataAnnotationsValidator />
+        <ValidationSummary />
+
+        <div class="mb-3">
+            <label for="veranstaltungsname" class="form-label">Name</label>
+            <InputText id="veranstaltungsname" class="form-control" @bind-Value="veranstaltungsdaten.Name" @onblur="SpeichernAsync" />
+            <ValidationMessage For="@(() => veranstaltungsdaten.Name)" />
+        </div>
+
+        <div class="mb-3">
+            <label for="veranstaltungsort" class="form-label">Ort</label>
+            <InputText id="veranstaltungsort" class="form-control" @bind-Value="veranstaltungsdaten.Ort" @onblur="SpeichernAsync" />
+            <ValidationMessage For="@(() => veranstaltungsdaten.Ort)" />
+        </div>
+
+        <div class="mb-3">
+            <label for="veranstaltungsdatum" class="form-label">Datum</label>
+            <InputDate id="veranstaltungsdatum" class="form-control" @bind-Value="veranstaltungsdaten.Datum" @onblur="SpeichernAsync" />
+        </div>
+
+    </EditForm>
+}
+
+@if (!string.IsNullOrWhiteSpace(fehlermeldung))
+{
+    <div class="alert alert-danger mt-3" role="alert">@fehlermeldung</div>
+}
+else if (speichert)
+{
+    <div class="text-body-secondary mt-3" role="status">Wird gespeichert ...</div>
+}
+else if (gespeichert)
+{
+    <div class="alert alert-success mt-3" role="status">Die Veranstaltungsdaten wurden gespeichert.</div>
+}
+
+@code {
+    private VeranstaltungsdatenForm? veranstaltungsdaten;
+    private EditContext? editContext;
+    private readonly SemaphoreSlim speicherSperre = new(1, 1);
+    private bool speichert;
+    private bool gespeichert;
+    private string? fehlermeldung;
+    protected override void OnInitialized()
+    {
+        var veranstaltung = VeranstaltungsService.CurrentVeranstaltung;
+        if (veranstaltung is not null)
+        {
+            veranstaltungsdaten = new VeranstaltungsdatenForm
+            {
+                Name = veranstaltung.Name,
+                Ort = veranstaltung.Ort,
+                Datum = veranstaltung.Datum
+            };
+            editContext = new EditContext(veranstaltungsdaten);
+        }
+    }
+
+    private async Task SpeichernAsync()
+    {
+        if (veranstaltungsdaten is null || editContext is null)
+        {
+            return;
+        }
+
+        await speicherSperre.WaitAsync();
+        try
+        {
+            gespeichert = false;
+            fehlermeldung = null;
+            if (!editContext.Validate())
+            {
+                return;
+            }
+
+            speichert = true;
+            veranstaltungsdaten.Name = veranstaltungsdaten.Name.Trim();
+            veranstaltungsdaten.Ort = veranstaltungsdaten.Ort.Trim();
+            await VeranstaltungsService.UpdateVeranstaltungsdatenAsync(
+                veranstaltungsdaten.Name,
+                veranstaltungsdaten.Ort,
+                veranstaltungsdaten.Datum);
+            gespeichert = true;
+        }
+        catch (InvalidOperationException ex)
+        {
+            fehlermeldung = ex.Message;
+        }
+        catch (Microsoft.EntityFrameworkCore.DbUpdateException)
+        {
+            fehlermeldung = "Die Änderungen konnten nicht gespeichert werden. Bitte das Feld erneut verlassen, um es noch einmal zu versuchen.";
+        }
+        finally
+        {
+            speichert = false;
+            speicherSperre.Release();
+        }
+    }
+
+    private sealed class VeranstaltungsdatenForm
+    {
+        [Required(ErrorMessage = "Bitte einen Namen eingeben.")]
+        public string Name { get; set; } = string.Empty;
+
+        [Required(ErrorMessage = "Bitte einen Ort eingeben.")]
+        public string Ort { get; set; } = string.Empty;
+
+        public DateTime Datum { get; set; } = DateTime.Today;
+    }
+}

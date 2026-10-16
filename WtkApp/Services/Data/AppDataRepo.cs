@@ -8,12 +8,15 @@ public class AppDataRepo
 {
     private readonly AppDataDbContext _context;
     private readonly VeranstaltungsService _veranstaltungsService;
+    private readonly IDbContextFactory<AppDataDbContext> _contextFactory;
 
     public AppDataRepo(AppDataDbContext context,
-        VeranstaltungsService veranstaltungsService)
+        VeranstaltungsService veranstaltungsService,
+        IDbContextFactory<AppDataDbContext> contextFactory)
     {
         _context = context;
         _veranstaltungsService = veranstaltungsService;
+        _contextFactory = contextFactory;
     }
 
     public async Task SaveChangesAsync()
@@ -279,6 +282,23 @@ public class AppDataRepo
         return await _context.VeranstaltungsDefinitionen
             .AsNoTracking()
             .ToListAsync();
+    }
+
+    public async Task UpdateWettkampfdatenAsync(int id, int definitionId, string nummer, string name,
+        Alter? altersklasse, bool männlich, bool weiblich)
+    {
+        await using var context = await _contextFactory.CreateDbContextAsync();
+        var wettkampf = await context.Wettkaempfe
+            .FirstOrDefaultAsync(w => w.Id == id && w.VeranstaltungsDefinitionId == definitionId)
+            ?? throw new InvalidOperationException("Der Wettkampf wurde nicht gefunden.");
+
+        wettkampf.Wettkampfnummer = nummer;
+        wettkampf.Wettkampfname = name;
+        wettkampf.Altersklasse = altersklasse;
+        wettkampf.Männlich = männlich;
+        wettkampf.Weiblich = weiblich;
+        context.Entry(wettkampf).Property(w => w.Altersklasse).IsModified = true;
+        await context.SaveChangesAsync();
     }
 
     /// <summary>
