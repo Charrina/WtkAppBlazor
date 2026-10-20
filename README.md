@@ -1,5 +1,33 @@
 # WtkBlazorApp
 
+## Linux-Pakete erstellen
+
+Im Verzeichnis `publish/Linux` liegen `publish.bash` und `publish.ps1`.
+Beide Skripte veroeffentlichen die App als selbststaendige Linux-x64-Version
+und legen ein Debian-Paket (`.deb`) sowie ein portables Archiv (`.tar.gz`)
+unter `publish/Linux/output` ab. Die Versionsnummer ist standardmaessig
+`1.0.0` und kann mit `WTKAPP_VERSION` ueberschrieben werden.
+
+Unter Linux oder WSL mit installiertem .NET 10 SDK und `dpkg-deb`:
+
+```bash
+bash publish/Linux/publish.bash
+```
+
+Unter Windows mit .NET 10 SDK und installiertem WSL samt Linux-Distribution:
+
+```powershell
+.\publish\Linux\publish.ps1
+```
+
+Das Debian-Paket installiert einen Starter im Anwendungsmenue. Beim Start wird
+die App gestartet und der Browser auf `http://localhost` geoeffnet. Das Paket
+setzt fuer den App-Prozess die Linux-Berechtigung zum Binden an Port 80. Die
+App ist damit auch fuer andere Rechner im Netzwerk erreichbar, sofern die
+Firewall TCP-Port 80 freigibt. Das portable Archiv enthaelt die App-Dateien;
+zum Start muss der Benutzer auf Linux selbst die Berechtigung zum Binden an
+Port 80 einrichten.
+
 ## Veranstaltungsdaten
 
 Unter `/einstellungen/veranstaltungsdaten` werden bei geoeffneter Veranstaltung
