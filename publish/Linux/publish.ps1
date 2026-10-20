@@ -141,7 +141,42 @@ Die Firewall des Linux-Rechners muss TCP-Port 80 freigeben.
     Write-LinuxTextFile (Join-Path $packageVersionDirectory "README-Linux.txt") $installReadme
 
     $debPath = Join-Path $outputDirectory "wtkapp_${version}_amd64.deb"
+    $rpmPath = Join-Path $outputDirectory "wtkapp_${version}_x86_64.rpm"
     $archivePath = Join-Path $outputDirectory "WtkApp_${version}_linux-x64.tar.gz"
+    $rpmVersion = $version.Replace(":", "_").Replace("-", "~")
+    $rpmSpec = @'
+Name: wtkapp
+Version: @VERSION@
+Release: 1%{?dist}
+Summary: Wettkampfverwaltung als lokale Webanwendung
+License: AGPL-3.0-only
+BuildArch: x86_64
+Requires: libcap
+Requires: xdg-utils
+Source0: wtkapp-payload.tar.gz
+
+%description
+Eine lokal gestartete Webanwendung fuer Wettkampfveranstaltungen.
+
+%prep
+%setup -q -c -T
+tar -xzf %{SOURCE0}
+
+%install
+mkdir -p %{buildroot}
+cp -a opt usr %{buildroot}/
+
+%post
+setcap cap_net_bind_service=+ep /opt/wtkapp/WtkApp
+
+%files
+/opt/wtkapp
+/usr/bin/wtkapp
+/usr/share/applications/wtkapp.desktop
+'@
+    $rpmSpec = $rpmSpec.Replace("@VERSION@", $rpmVersion)
+    $rpmSpecPath = Join-Path $workDirectory "wtkapp.spec"
+    Write-LinuxTextFile $rpmSpecPath $rpmSpec
 
     $isWindows = [System.Runtime.InteropServices.RuntimeInformation]::IsOSPlatform([System.Runtime.InteropServices.OSPlatform]::Windows)
     if ($isWindows) {
@@ -159,37 +194,52 @@ Die Firewall des Linux-Rechners muss TCP-Port 80 freigeben.
             throw "Could not translate the output directory to a WSL path."
         }
         $linuxDebPath = "$linuxOutputDirectory/" + [System.IO.Path]::GetFileName($debPath)
+        $linuxRpmPath = "$linuxOutputDirectory/" + [System.IO.Path]::GetFileName($rpmPath)
         $linuxArchivePath = "$linuxOutputDirectory/" + [System.IO.Path]::GetFileName($archivePath)
         $linuxWorkQuoted = "'" + $linuxWorkDirectory.Replace("'", "'\''") + "'"
         $linuxDebPathQuoted = "'" + $linuxDebPath.Replace("'", "'\''") + "'"
+        $linuxRpmPathQuoted = "'" + $linuxRpmPath.Replace("'", "'\''") + "'"
         $linuxArchivePathQuoted = "'" + $linuxArchivePath.Replace("'", "'\''") + "'"
 
         $linuxCommand = @"
 set -euo pipefail
 command -v dpkg-deb >/dev/null
+command -v rpmbuild >/dev/null
 command -v tar >/dev/null
 work=$linuxWorkQuoted
 tmp=`$(mktemp -d)
 trap 'rm -rf "`$tmp"' EXIT
-mkdir -p "`$tmp/package" "`$tmp/archive"
+mkdir -p "`$tmp/package" "`$tmp/archive" "`$tmp/rpmbuild/BUILD" "`$tmp/rpmbuild/BUILDROOT" "`$tmp/rpmbuild/RPMS" "`$tmp/rpmbuild/SOURCES" "`$tmp/rpmbuild/SPECS" "`$tmp/rpmbuild/SRPMS" "`$tmp/rpm-payload"
 cp -a "`$work/package/." "`$tmp/package/"
 cp -a "`$work/archive/." "`$tmp/archive/"
+cp -a "`$tmp/package/opt" "`$tmp/package/usr" "`$tmp/rpm-payload/"
+cp "`$work/wtkapp.spec" "`$tmp/rpmbuild/SPECS/wtkapp.spec"
 find "`$tmp/package" -type d -exec chmod 755 {} +
 find "`$tmp/package" -type f -exec chmod 644 {} +
 find "`$tmp/archive" -type d -exec chmod 755 {} +
 find "`$tmp/archive" -type f -exec chmod 644 {} +
+find "`$tmp/rpm-payload" -type d -exec chmod 755 {} +
+find "`$tmp/rpm-payload" -type f -exec chmod 644 {} +
 chmod 755 "`$tmp/package/DEBIAN/postinst" "`$tmp/package/usr/bin/wtkapp" "`$tmp/package/opt/wtkapp/WtkApp" "`$tmp/archive/WtkApp-$version-linux-x64/WtkApp"
 dpkg-deb --build --root-owner-group "`$tmp/package" $linuxDebPathQuoted
 tar -czf $linuxArchivePathQuoted -C "`$tmp/archive" "WtkApp-$version-linux-x64"
+tar -czf "`$tmp/rpmbuild/SOURCES/wtkapp-payload.tar.gz" -C "`$tmp/rpm-payload" .
+rpmbuild --define "_topdir `$tmp/rpmbuild" --define "_build_name_fmt %{NAME}_%{VERSION}-%{RELEASE}.%{ARCH}.rpm" -bb "`$tmp/rpmbuild/SPECS/wtkapp.spec"
+rpm_built=`$(find "`$tmp/rpmbuild/RPMS" -type f -name '*.rpm' -print -quit)
+if [ -z "`$rpm_built" ]; then
+    echo "rpmbuild completed without producing an RPM package." >&2
+    exit 1
+fi
+cp "`$rpm_built" $linuxRpmPathQuoted
 "@
         $linuxCommand = $linuxCommand -replace "`r", ""
         & wsl.exe --exec bash -lc $linuxCommand
         if ($LASTEXITCODE -ne 0) {
-            throw "WSL package creation failed with exit code $LASTEXITCODE."
+            throw "WSL package creation failed. Ensure dpkg-deb, rpmbuild and tar are installed."
         }
     }
     else {
-        foreach ($tool in @("dpkg-deb", "tar", "chmod")) {
+        foreach ($tool in @("dpkg-deb", "rpmbuild", "tar", "chmod", "find")) {
             if (-not (Get-Command $tool -ErrorAction SilentlyContinue)) {
                 throw "$tool is required to create the Linux packages."
             }
@@ -222,10 +272,32 @@ tar -czf $linuxArchivePathQuoted -C "`$tmp/archive" "WtkApp-$version-linux-x64"
         if ($LASTEXITCODE -ne 0) {
             throw "tar failed with exit code $LASTEXITCODE."
         }
+        $rpmTopDirectory = Join-Path $workDirectory "rpmbuild"
+        $rpmPayloadDirectory = Join-Path $workDirectory "rpm-payload"
+        foreach ($directory in @("BUILD", "BUILDROOT", "RPMS", "SOURCES", "SPECS", "SRPMS")) {
+            New-Item -ItemType Directory -Path (Join-Path $rpmTopDirectory $directory) -Force | Out-Null
+        }
+        New-Item -ItemType Directory -Path $rpmPayloadDirectory -Force | Out-Null
+        Copy-Item -Path (Join-Path $packageRoot "opt"), (Join-Path $packageRoot "usr") -Destination $rpmPayloadDirectory -Recurse -Force
+        & tar -czf (Join-Path $rpmTopDirectory "SOURCES\wtkapp-payload.tar.gz") -C $rpmPayloadDirectory .
+        if ($LASTEXITCODE -ne 0) {
+            throw "Could not create RPM payload archive."
+        }
+        Copy-Item -LiteralPath $rpmSpecPath -Destination (Join-Path $rpmTopDirectory "SPECS\wtkapp.spec")
+        & rpmbuild --define "_topdir $rpmTopDirectory" --define "_build_name_fmt %{NAME}_%{VERSION}-%{RELEASE}.%{ARCH}.rpm" -bb (Join-Path $rpmTopDirectory "SPECS\wtkapp.spec")
+        if ($LASTEXITCODE -ne 0) {
+            throw "rpmbuild failed with exit code $LASTEXITCODE."
+        }
+        $builtRpm = Get-ChildItem -Path (Join-Path $rpmTopDirectory "RPMS") -Filter "*.rpm" -Recurse | Select-Object -First 1
+        if (-not $builtRpm) {
+            throw "rpmbuild completed without producing an RPM package."
+        }
+        Move-Item -LiteralPath $builtRpm.FullName -Destination $rpmPath -Force
     }
 
     Write-Output "Created:"
     Write-Output "  $debPath"
+    Write-Output "  $rpmPath"
     Write-Output "  $archivePath"
 }
 finally {

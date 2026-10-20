@@ -13,6 +13,7 @@ fi
 
 command -v dotnet >/dev/null || { echo "dotnet is required." >&2; exit 1; }
 command -v dpkg-deb >/dev/null || { echo "dpkg-deb is required to create the .deb package." >&2; exit 1; }
+command -v rpmbuild >/dev/null || { echo "rpmbuild is required to create the .rpm package (install the rpm build tools)." >&2; exit 1; }
 command -v tar >/dev/null || { echo "tar is required to create the .tar.gz archive." >&2; exit 1; }
 
 mkdir -p "$output_dir"
@@ -21,6 +22,7 @@ trap 'rm -rf "$work_dir"' EXIT
 publish_dir="$work_dir/publish"
 package_root="$work_dir/package"
 archive_root="$work_dir/archive/WtkApp-${version}-linux-x64"
+rpm_topdir="$work_dir/rpmbuild"
 
 dotnet publish "$repo_root/WtkApp/WtkApp.csproj" \
     --configuration Release \
@@ -124,8 +126,54 @@ chmod 755 "$package_root/DEBIAN/postinst" "$package_root/usr/bin/wtkapp" \
 
 deb_path="$output_dir/wtkapp_${version}_amd64.deb"
 archive_path="$output_dir/WtkApp_${version}_linux-x64.tar.gz"
-rm -f "$deb_path" "$archive_path"
+rpm_path="$output_dir/wtkapp_${version}_x86_64.rpm"
+rm -f "$deb_path" "$rpm_path" "$archive_path"
 dpkg-deb --build --root-owner-group "$package_root" "$deb_path"
 tar -czf "$archive_path" -C "$work_dir/archive" "WtkApp-${version}-linux-x64"
 
-printf 'Created:\n  %s\n  %s\n' "$deb_path" "$archive_path"
+mkdir -p "$rpm_topdir/BUILD" "$rpm_topdir/BUILDROOT" "$rpm_topdir/RPMS" \
+    "$rpm_topdir/SOURCES" "$rpm_topdir/SPECS" "$rpm_topdir/SRPMS" "$work_dir/rpm-payload"
+cp -a "$package_root/opt" "$package_root/usr" "$work_dir/rpm-payload/"
+tar -czf "$rpm_topdir/SOURCES/wtkapp-payload.tar.gz" -C "$work_dir/rpm-payload" .
+rpm_version="${version//:/_}"
+rpm_version="${rpm_version//-/~}"
+cat > "$rpm_topdir/SPECS/wtkapp.spec" <<EOF
+Name: wtkapp
+Version: $rpm_version
+Release: 1%{?dist}
+Summary: Wettkampfverwaltung als lokale Webanwendung
+License: AGPL-3.0-only
+BuildArch: x86_64
+Requires: libcap
+Requires: xdg-utils
+Source0: wtkapp-payload.tar.gz
+
+%description
+Eine lokal gestartete Webanwendung fuer Wettkampfveranstaltungen.
+
+%prep
+%setup -q -c -T
+tar -xzf %{SOURCE0}
+
+%install
+mkdir -p %{buildroot}
+cp -a opt usr %{buildroot}/
+
+%post
+setcap cap_net_bind_service=+ep /opt/wtkapp/WtkApp
+
+%files
+/opt/wtkapp
+/usr/bin/wtkapp
+/usr/share/applications/wtkapp.desktop
+EOF
+rpmbuild --define "_topdir $rpm_topdir" --define "_build_name_fmt %{NAME}_%{VERSION}-%{RELEASE}.%{ARCH}.rpm" \
+    -bb "$rpm_topdir/SPECS/wtkapp.spec"
+rpm_built="$(find "$rpm_topdir/RPMS" -type f -name '*.rpm' -print -quit)"
+if [[ -z "$rpm_built" ]]; then
+    echo "rpmbuild completed without producing an RPM package." >&2
+    exit 1
+fi
+mv "$rpm_built" "$rpm_path"
+
+printf 'Created:\n  %s\n  %s\n  %s\n' "$deb_path" "$rpm_path" "$archive_path"
