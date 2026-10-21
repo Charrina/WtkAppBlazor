@@ -129,10 +129,25 @@
 
 .nav-scrollable {
     display: none;
+    flex-direction: column;
+    max-height: calc(100dvh - 3.5rem);
+}
+
+.nav-scrollable > nav {
+    flex: 1;
+    min-height: 0;
+    flex-wrap: nowrap;
+    overflow-y: auto;
+}
+
+.nav-close {
+    flex-shrink: 0;
+    padding-top: 0.5rem;
+    border-top: 1px solid rgba(255, 255, 255, 0.1);
 }
 
 .navbar-toggler:checked ~ .nav-scrollable {
-    display: block;
+    display: flex;
 }
 
 @media (min-width: 641px) {
@@ -142,10 +157,8 @@
 
     .nav-scrollable {
         /* Never collapse the sidebar for wide screens */
-        display: block;
+        display: flex;
 
-        /* Allow sidebar to scroll for tall menus */
         height: calc(100vh - 3.5rem);
-        overflow-y: auto;
     }
 }

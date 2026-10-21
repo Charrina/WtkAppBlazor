@@ -18,7 +18,12 @@
 			<strong>@VeranstaltungsService.CurrentVeranstaltung.Name</strong>
 			(@VeranstaltungsService.CurrentVeranstaltung.ShortDate)
 		</div>
-		<a class="btn btn-sm btn-primary" href="/uebersicht">Zur Übersicht</a>
+		<div class="d-flex gap-2">
+			<a class="btn btn-sm btn-primary text-nowrap" href="/uebersicht">Zur Übersicht</a>
+			<button type="button" class="btn btn-sm btn-outline-secondary text-nowrap" @onclick="VeranstaltungsService.Clear">
+				<img src="@Assets["icons/x-square.svg"]" alt="" aria-hidden="true" width="16" height="16" class="me-1" /> Schließen
+			</button>
+		</div>
 	</div>
 }
 

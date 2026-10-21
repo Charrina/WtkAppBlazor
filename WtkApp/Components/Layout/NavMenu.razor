@@ -124,12 +124,24 @@
         }
 
     </nav>
+    <div class="nav-item nav-close px-3">
+        <button type="button" class="nav-link" @onclick="CloseVeranstaltung">
+            <img src="@Assets["icons/x-square.svg"]" alt="" aria-hidden="true" class="nav-menu-icon" /> Schließen
+        </button>
+    </div>
 </div>
 
 @inject NavigationManager NavigationManager
 @inject IWebHostEnvironment HostEnvironment
+@inject WtkApp.Services.VeranstaltungsService VeranstaltungsService
 
 @code{
+    private void CloseVeranstaltung()
+    {
+        VeranstaltungsService.Clear();
+        NavigationManager.NavigateTo("");
+    }
+
     private bool ToggleNavMenu(string me)
     {
         var uri = new Uri(NavigationManager.Uri);
