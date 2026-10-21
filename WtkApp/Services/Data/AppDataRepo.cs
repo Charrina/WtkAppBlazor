@@ -284,6 +284,46 @@ public class AppDataRepo
             .ToListAsync();
     }
 
+    public async Task<VeranstaltungsDefinition> CreateVeranstaltungsDefinitionAsync(string name)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(name);
+
+        await using var context = await _contextFactory.CreateDbContextAsync();
+        var definition = new VeranstaltungsDefinition { Name = name };
+        await context.VeranstaltungsDefinitionen.AddAsync(definition);
+        await context.SaveChangesAsync();
+        return definition;
+    }
+
+    public async Task UpdateVeranstaltungsDefinitionNameAsync(int id, string name)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(name);
+
+        await using var context = await _contextFactory.CreateDbContextAsync();
+        var definition = await context.VeranstaltungsDefinitionen
+            .FirstOrDefaultAsync(item => item.Id == id)
+            ?? throw new InvalidOperationException("Die Veranstaltungsdefinition wurde nicht gefunden.");
+
+        definition.Name = name.Trim();
+        await context.SaveChangesAsync();
+    }
+
+    public async Task<Wettkampf> CreateWettkampfAsync(int definitionId)
+    {
+        await using var context = await _contextFactory.CreateDbContextAsync();
+        var definitionExists = await context.VeranstaltungsDefinitionen
+            .AnyAsync(item => item.Id == definitionId);
+        if (!definitionExists)
+        {
+            throw new InvalidOperationException("Die Veranstaltungsdefinition wurde nicht gefunden.");
+        }
+
+        var wettkampf = new Wettkampf { VeranstaltungsDefinitionId = definitionId };
+        await context.Wettkaempfe.AddAsync(wettkampf);
+        await context.SaveChangesAsync();
+        return wettkampf;
+    }
+
     public async Task UpdateWettkampfdatenAsync(int id, int definitionId, string nummer, string name,
         Alter? altersklasse, bool männlich, bool weiblich)
     {

@@ -80,3 +80,13 @@
 .wettkampfdaten-table .form-select:focus {
     box-shadow: inset 0 0 0 2px var(--bs-primary);
 }
+
+.wettkaempfe-heading {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+}
+
+.wettkampfdaten-definition-name {
+    width: min(24rem, 100%);
+}

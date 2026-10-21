@@ -6,6 +6,7 @@
 @using System.Text.RegularExpressions
 @inject VeranstaltungsService VeranstaltungsService
 @inject WtkApp.Services.Data.AppDataRepo Repo
+@inject ILogger<Wettkampfdaten> Logger
 
 <PageTitle>Wettkampfdaten</PageTitle>
 
@@ -15,12 +16,15 @@
 {
     <header class="mt-3 mb-4">
         <label for="veranstaltungsdefinition" class="form-label">Veranstaltungsdefinition</label>
-        <select id="veranstaltungsdefinition" class="form-select" @bind="ausgewaehlteDefinitionId" disabled="@laedt">
+        <select id="veranstaltungsdefinition" class="form-select"
+                value="@ausgewaehlteDefinitionId" @onchange="DefinitionAuswahlGeaendertAsync"
+                disabled="@(laedt || erstelltDefinitionWird)">
             <option value="">Bitte eine Veranstaltungsdefinition auswählen</option>
             @foreach (var definition in veranstaltungsdefinitionen.OrderBy(d => d.Name))
             {
                 <option value="@definition.Id">@definition.Name</option>
             }
+            <option value="create">Neue Definition erstellen</option>
         </select>
     </header>
 }
@@ -32,83 +36,86 @@
 else if (AusgewaehlteDefinition is { } definition)
 {
     <section class="mt-4" aria-labelledby="wettkaempfe-heading">
-        <h2 id="wettkaempfe-heading">Wettkämpfe – @definition.Name</h2>
-
-        @if (definition.Wettkaempfe.Count == 0)
-        {
-            <div class="alert alert-info">Für diese Veranstaltungsdefinition sind keine Wettkämpfe vorhanden.</div>
-        }
-        else
-        {
-            <div class="table-responsive">
-                <table class="table table-striped table-bordered wettkampfdaten-table">
-                    <thead>
-                        <tr>
-                            <th scope="col">Wettkampfnummer</th>
-                            <th scope="col">Wettkampfname</th>
-                            <th scope="col">Disziplinen</th>
-                            <th scope="col">Altersklasse</th>
-                            <th scope="col">Geschlecht</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        @foreach (var wettkampf in definition.Wettkaempfe.OrderBy(w => w.Wettkampfnummer, StringComparer.OrdinalIgnoreCase))
-                        {
-                            var daten = wettkampfdaten[wettkampf.Id];
-                            <tr @key="wettkampf.Id">
-                                <td>
-                                    <input class="form-control" aria-label="Wettkampfnummer" @bind="daten.Nummer" @bind:event="oninput" @onblur="() => SpeichernAsync(wettkampf, daten)" />
-                                </td>
-                                <td>
-                                    <input class="form-control" aria-label="Wettkampfname" @bind="daten.Name" @bind:event="oninput" @onblur="() => SpeichernAsync(wettkampf, daten)" />
-                                </td>
-                                <td class="disziplinen-cell">
-                                    <button type="button" class="disziplinen-cell-button" aria-label="Disziplinen für @wettkampf.Wettkampfname bearbeiten"
-                                            @onclick="() => OeffneDisziplinenDialog(wettkampf)">
-                                        @foreach (var disziplinId in wettkampf.Disziplinen)
+        <h2 id="wettkaempfe-heading" class="wettkaempfe-heading">
+            Wettkämpfe –
+            <input class="form-control wettkampfdaten-definition-name" aria-label="Name der Veranstaltungsdefinition"
+                   @bind="definition.Name" @bind:event="oninput" @onblur="() => SpeichernDefinitionNameAsync(definition)" />
+        </h2>
+        <div class="disziplinen-toolbar" role="toolbar" aria-label="Wettkämpfe verwalten">
+            <button type="button" class="btn btn-outline-secondary" title="Wettkampf hinzufügen" aria-label="Wettkampf hinzufügen"
+                    disabled="@erstelltWettkampfWird" @onclick="() => FuegeWettkampfHinzuAsync(definition)">
+                <img src="@Assets["icons/plus-square.svg"]" alt="" aria-hidden="true" />
+            </button>
+        </div>
+        <div class="table-responsive">
+            <table class="table table-striped table-bordered wettkampfdaten-table">
+                <thead>
+                    <tr>
+                        <th scope="col">Wettkampfnummer</th>
+                        <th scope="col">Wettkampfname</th>
+                        <th scope="col">Disziplinen</th>
+                        <th scope="col">Altersklasse</th>
+                        <th scope="col">Geschlecht</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var wettkampf in definition.Wettkaempfe.OrderBy(w => w.Wettkampfnummer, StringComparer.OrdinalIgnoreCase))
+                    {
+                        var daten = wettkampfdaten[wettkampf.Id];
+                        <tr @key="wettkampf.Id">
+                            <td>
+                                <input class="form-control" aria-label="Wettkampfnummer" @bind="daten.Nummer" @bind:event="oninput" @onblur="() => SpeichernAsync(wettkampf, daten)" />
+                            </td>
+                            <td>
+                                <input class="form-control" aria-label="Wettkampfname" @bind="daten.Name" @bind:event="oninput" @onblur="() => SpeichernAsync(wettkampf, daten)" />
+                            </td>
+                            <td class="disziplinen-cell">
+                                <button type="button" class="disziplinen-cell-button" aria-label="Disziplinen für @wettkampf.Wettkampfname bearbeiten"
+                                        @onclick="() => OeffneDisziplinenDialog(wettkampf)">
+                                    @foreach (var disziplinId in wettkampf.Disziplinen)
+                                    {
+                                        if (disziplinen.TryGetValue(disziplinId, out var disziplinName) && !string.IsNullOrWhiteSpace(disziplinName))
                                         {
-                                            if (disziplinen.TryGetValue(disziplinId, out var disziplinName) && !string.IsNullOrWhiteSpace(disziplinName))
-                                            {
-                                                <div>@disziplinName</div>
-                                            }
+                                            <div>@disziplinName</div>
                                         }
-                                    </button>
-                                </td>
-                                <td>
-                                    <input class="form-control" aria-label="Altersklasse" placeholder="z. B. 8 oder 12-13" @bind="daten.Altersklasse" @bind:event="oninput" @onblur="() => SpeichernAsync(wettkampf, daten)" />
-                                </td>
-                                <td>
-                                    <select class="form-select" aria-label="Geschlecht" @bind="daten.Geschlecht" @onblur="() => SpeichernAsync(wettkampf, daten)">
-                                        <option value="m">m</option>
-                                        <option value="w">w</option>
-                                        <option value="m/w">m/w</option>
-                                    </select>
+                                    }
+                                </button>
+                            </td>
+                            <td>
+                                <input class="form-control" aria-label="Altersklasse" placeholder="z. B. 8 oder 12-13" @bind="daten.Altersklasse" @bind:event="oninput" @onblur="() => SpeichernAsync(wettkampf, daten)" />
+                            </td>
+                            <td>
+                                <select class="form-select" aria-label="Geschlecht" @bind="daten.Geschlecht" @onblur="() => SpeichernAsync(wettkampf, daten)">
+                                    <option value="">—</option>
+                                    <option value="m">m</option>
+                                    <option value="w">w</option>
+                                    <option value="m/w">m/w</option>
+                                </select>
+                            </td>
+                        </tr>
+                        @if (daten.Fehler is not null || daten.Speichert || daten.Gespeichert)
+                        {
+                            <tr @key="daten" class="wettkampf-status">
+                                <td colspan="5">
+                                    @if (daten.Fehler is not null)
+                                    {
+                                        <div class="text-danger" role="alert">@daten.Fehler</div>
+                                    }
+                                    else if (daten.Speichert)
+                                    {
+                                        <div class="text-body-secondary" role="status">Wird gespeichert ...</div>
+                                    }
+                                    else
+                                    {
+                                        <div class="text-success" role="status">Gespeichert.</div>
+                                    }
                                 </td>
                             </tr>
-                            @if (daten.Fehler is not null || daten.Speichert || daten.Gespeichert)
-                            {
-                                <tr @key="daten" class="wettkampf-status">
-                                    <td colspan="5">
-                                        @if (daten.Fehler is not null)
-                                        {
-                                            <div class="text-danger" role="alert">@daten.Fehler</div>
-                                        }
-                                        else if (daten.Speichert)
-                                        {
-                                            <div class="text-body-secondary" role="status">Wird gespeichert ...</div>
-                                        }
-                                        else
-                                        {
-                                            <div class="text-success" role="status">Gespeichert.</div>
-                                        }
-                                    </td>
-                                </tr>
-                            }
                         }
-                    </tbody>
-                </table>
-            </div>
-        }
+                    }
+                </tbody>
+            </table>
+        </div>
     </section>
 }
 
@@ -208,8 +215,11 @@ else if (AusgewaehlteDefinition is { } definition)
 @code {
     private Veranstaltung? veranstaltung;
     private bool laedt = true;
+    private bool erstelltDefinitionWird;
+    private bool erstelltWettkampfWird;
     private string? fehlermeldung;
     private List<VeranstaltungsDefinition> veranstaltungsdefinitionen = [];
+    private readonly Dictionary<int, string> gespeicherteDefinitionsnamen = [];
     private Dictionary<int, string?> disziplinen = [];
     private int? ausgewaehlteDefinitionId;
     private readonly Dictionary<int, WettkampfdatenForm> wettkampfdaten = [];
@@ -238,6 +248,10 @@ else if (AusgewaehlteDefinition is { } definition)
         try
         {
             veranstaltungsdefinitionen = await Repo.GetVeranstaltungsDefinitionenAsync();
+            foreach (var definition in veranstaltungsdefinitionen)
+            {
+                gespeicherteDefinitionsnamen[definition.Id] = definition.Name;
+            }
             disziplinen = (await Repo.GetAllDisziplinenAsync())
                 .ToDictionary(d => d.Id, d => d.Name);
 
@@ -332,6 +346,115 @@ else if (AusgewaehlteDefinition is { } definition)
         {
             daten.Speichert = false;
             speicherSperre.Release();
+        }
+    }
+
+    private async Task DefinitionAuswahlGeaendertAsync(ChangeEventArgs args)
+    {
+        var wert = args.Value?.ToString();
+        fehlermeldung = null;
+
+        if (wert == "create")
+        {
+            erstelltDefinitionWird = true;
+            try
+            {
+                var definition = await Repo.CreateVeranstaltungsDefinitionAsync("Neue Definition");
+                veranstaltungsdefinitionen.Add(definition);
+                gespeicherteDefinitionsnamen[definition.Id] = definition.Name;
+                ausgewaehlteDefinitionId = definition.Id;
+            }
+            catch (Microsoft.EntityFrameworkCore.DbUpdateException ex)
+            {
+                Logger.LogError(ex, "Neue Veranstaltungsdefinition konnte nicht erstellt werden.");
+                fehlermeldung = "Die neue Veranstaltungsdefinition konnte nicht gespeichert werden.";
+            }
+            finally
+            {
+                erstelltDefinitionWird = false;
+            }
+
+            return;
+        }
+
+        if (int.TryParse(wert, out var definitionId)
+            && veranstaltungsdefinitionen.Any(definition => definition.Id == definitionId))
+        {
+            ausgewaehlteDefinitionId = definitionId;
+            return;
+        }
+
+        ausgewaehlteDefinitionId = null;
+    }
+
+    private async Task FuegeWettkampfHinzuAsync(VeranstaltungsDefinition definition)
+    {
+        erstelltWettkampfWird = true;
+        fehlermeldung = null;
+
+        try
+        {
+            var wettkampf = await Repo.CreateWettkampfAsync(definition.Id);
+            definition.Wettkaempfe.Add(wettkampf);
+            wettkampfdaten[wettkampf.Id] = new WettkampfdatenForm
+            {
+                Nummer = wettkampf.Wettkampfnummer,
+                Name = wettkampf.Wettkampfname,
+                Altersklasse = string.Empty,
+                Geschlecht = string.Empty
+            };
+        }
+        catch (InvalidOperationException ex)
+        {
+            Logger.LogError(ex, "Wettkampf konnte für Veranstaltungsdefinition {DefinitionId} nicht angelegt werden.", definition.Id);
+            fehlermeldung = ex.Message;
+        }
+        catch (Microsoft.EntityFrameworkCore.DbUpdateException ex)
+        {
+            Logger.LogError(ex, "Wettkampf konnte für Veranstaltungsdefinition {DefinitionId} nicht gespeichert werden.", definition.Id);
+            fehlermeldung = "Der neue Wettkampf konnte nicht gespeichert werden.";
+        }
+        finally
+        {
+            erstelltWettkampfWird = false;
+        }
+    }
+
+    private async Task SpeichernDefinitionNameAsync(VeranstaltungsDefinition definition)
+    {
+        var gespeicherterName = gespeicherteDefinitionsnamen[definition.Id];
+        var neuerName = definition.Name.Trim();
+        if (neuerName.Length == 0)
+        {
+            definition.Name = gespeicherterName;
+            fehlermeldung = "Der Name der Veranstaltungsdefinition darf nicht leer sein.";
+            return;
+        }
+
+        if (neuerName == gespeicherterName)
+        {
+            definition.Name = neuerName;
+            return;
+        }
+
+        try
+        {
+            await Repo.UpdateVeranstaltungsDefinitionNameAsync(definition.Id, neuerName);
+            definition.Name = neuerName;
+            gespeicherteDefinitionsnamen[definition.Id] = neuerName;
+            fehlermeldung = null;
+        }
+        catch (InvalidOperationException ex)
+        {
+            Logger.LogError(ex, "Veranstaltungsdefinition {DefinitionId} konnte nicht gefunden werden.", definition.Id);
+            definition.Name = gespeicherterName;
+            fehlermeldung = ex.Message;
+        }
+        catch (Microsoft.EntityFrameworkCore.DbUpdateException ex)
+        {
+            Logger.LogError(ex, "Name der Veranstaltungsdefinition {DefinitionId} konnte nicht gespeichert werden.", definition.Id);
+            definition.Name = gespeicherterName;
+            fehlermeldung = "Der Name der Veranstaltungsdefinition konnte nicht gespeichert werden.";
         }
     }
 

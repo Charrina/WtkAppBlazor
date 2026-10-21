@@ -20,6 +20,34 @@
             </NavLink>
         </div>
 
+        <details class="nav-group" open="@ToggleNavMenu("einstellungen")">
+            <summary class="nav-link nav-group-summary" onclick="event.stopPropagation();">
+                <img src="@Assets["icons/settings.svg"]" alt="" aria-hidden="true" class="nav-menu-icon" /> Einstellungen
+            </summary>
+
+            <div class="nav-group-items">
+                <div class="nav-item px-3 nav-subitem">
+                    <NavLink class="nav-link" href="einstellungen/wettkampfdaten">
+                        <span class="bi bi-card-list" aria-hidden="true"></span> Wettkampfdaten
+                    </NavLink>
+                </div>
+                <div class="nav-item px-3 nav-subitem">
+                    <NavLink class="nav-link" href="einstellungen/disziplinendaten">
+                        <span class="bi bi-card-list" aria-hidden="true"></span> DisziplinenDaten
+                    </NavLink>
+                </div>
+            </div>
+        </details>
     </nav>
 </div>
 
+@inject NavigationManager NavigationManager
+
+@code {
+    private bool ToggleNavMenu(string section)
+    {
+        var uri = new Uri(NavigationManager.Uri);
+        var path = uri.AbsolutePath.Trim('/');
+        return path.StartsWith(section, StringComparison.OrdinalIgnoreCase);
+    }
+}
