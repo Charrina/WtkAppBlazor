@@ -1,0 +1,29 @@
+@rendermode InteractiveServer
+@implements IDisposable
+@inject WtkApp.Services.VeranstaltungsService VeranstaltungsService
+
+@if (VeranstaltungsService.CurrentVeranstaltung is not null)
+{
+    <NavMenu />
+}
+else
+{
+    <StartMenu />
+}
+
+@code {
+    protected override void OnInitialized()
+    {
+        VeranstaltungsService.CurrentVeranstaltungChanged += OnVeranstaltungChanged;
+    }
+
+    private void OnVeranstaltungChanged()
+    {
+        _ = InvokeAsync(StateHasChanged);
+    }
+
+    public void Dispose()
+    {
+        VeranstaltungsService.CurrentVeranstaltungChanged -= OnVeranstaltungChanged;
+    }
+}

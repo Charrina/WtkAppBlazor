@@ -1,19 +1,11 @@
 @inherits LayoutComponentBase
 @using Microsoft.AspNetCore.Components.Authorization
-@inject WtkApp.Services.VeranstaltungsService VeranstaltungsService
 
 <div class="page">
     <AuthorizeView Roles="Admin,Leitung">
         <Authorized>
             <div class="sidebar">
-                @if (VeranstaltungsService.CurrentVeranstaltung is not null)
-                {
-                    <NavMenu />
-                }
-                else
-                {
-                    <StartMenu />
-                }
+                <VeranstaltungsNavigation />
             </div>
         </Authorized>
     </AuthorizeView>

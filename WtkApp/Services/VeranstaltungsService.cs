@@ -13,6 +13,8 @@ public class VeranstaltungsService
     private readonly IDbContextFactory<AppDataDbContext> _dbContextFactory;
     private readonly VeranstaltungsDbService _veranstaltungsDbService;
 
+    public event Action? CurrentVeranstaltungChanged;
+
     public VeranstaltungsService(IDbContextFactory<AppDataDbContext> dbContextFactory, VeranstaltungsDbService veranstaltungsDbService)
     {
         _dbContextFactory = dbContextFactory;
@@ -55,6 +57,8 @@ public class VeranstaltungsService
             _currentVeranstaltung = loaded;
             _currentVeranstaltungId = loaded?.Id;
         }
+
+        CurrentVeranstaltungChanged?.Invoke();
     }
 
     public async Task UpdateVeranstaltungsdatenAsync(string name, string ort, DateTime datum)
@@ -99,6 +103,8 @@ public class VeranstaltungsService
             _currentVeranstaltung = null;
             _currentVeranstaltungId = null;
         }
+
+        CurrentVeranstaltungChanged?.Invoke();
     }
 
     public async Task DeleteVeranstaltungAsync(int id)
