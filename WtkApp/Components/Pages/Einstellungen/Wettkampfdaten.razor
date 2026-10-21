@@ -33,7 +33,7 @@ else if (AusgewaehlteDefinition is { } definition)
 {
     <section class="mt-4" aria-labelledby="wettkaempfe-heading">
         <h2 id="wettkaempfe-heading">Wettkämpfe – @definition.Name</h2>
-        <p class="text-body-secondary">Änderungen werden beim Verlassen eines Feldes für diese Veranstaltungsdefinition gespeichert.</p>
+
         @if (definition.Wettkaempfe.Count == 0)
         {
             <div class="alert alert-info">Für diese Veranstaltungsdefinition sind keine Wettkämpfe vorhanden.</div>
@@ -46,6 +46,7 @@ else if (AusgewaehlteDefinition is { } definition)
                         <tr>
                             <th scope="col">Wettkampfnummer</th>
                             <th scope="col">Wettkampfname</th>
+                            <th scope="col">Disziplinen</th>
                             <th scope="col">Altersklasse</th>
                             <th scope="col">Geschlecht</th>
                         </tr>
@@ -61,6 +62,18 @@ else if (AusgewaehlteDefinition is { } definition)
                                 <td>
                                     <input class="form-control" aria-label="Wettkampfname" @bind="daten.Name" @bind:event="oninput" @onblur="() => SpeichernAsync(wettkampf, daten)" />
                                 </td>
+                                <td class="disziplinen-cell">
+                                    <button type="button" class="disziplinen-cell-button" aria-label="Disziplinen für @wettkampf.Wettkampfname bearbeiten"
+                                            @onclick="() => OeffneDisziplinenDialog(wettkampf)">
+                                        @foreach (var disziplinId in wettkampf.Disziplinen)
+                                        {
+                                            if (disziplinen.TryGetValue(disziplinId, out var disziplinName) && !string.IsNullOrWhiteSpace(disziplinName))
+                                            {
+                                                <div>@disziplinName</div>
+                                            }
+                                        }
+                                    </button>
+                                </td>
                                 <td>
                                     <input class="form-control" aria-label="Altersklasse" placeholder="z. B. 8 oder 12-13" @bind="daten.Altersklasse" @bind:event="oninput" @onblur="() => SpeichernAsync(wettkampf, daten)" />
                                 </td>
@@ -75,7 +88,7 @@ else if (AusgewaehlteDefinition is { } definition)
                             @if (daten.Fehler is not null || daten.Speichert || daten.Gespeichert)
                             {
                                 <tr @key="daten" class="wettkampf-status">
-                                    <td colspan="4">
+                                    <td colspan="5">
                                         @if (daten.Fehler is not null)
                                         {
                                             <div class="text-danger" role="alert">@daten.Fehler</div>
@@ -104,17 +117,118 @@ else if (AusgewaehlteDefinition is { } definition)
     <div class="alert alert-danger mt-3" role="alert">@fehlermeldung</div>
 }
 
+@if (bearbeiteterWettkampf is not null)
+{
+    <div class="modal fade show d-block" tabindex="-1" style="background-color: rgba(0, 0, 0, 0.5);" @onclick="SchliesseDisziplinenDialog">
+        <div class="modal-dialog modal-dialog-centered" role="dialog" aria-modal="true" aria-labelledby="disziplinen-dialog-title" @onclick:stopPropagation="true">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h2 class="modal-title fs-5" id="disziplinen-dialog-title">Disziplinen – @bearbeiteterWettkampf.Wettkampfname</h2>
+                    <button type="button" class="btn-close" aria-label="Schließen" @onclick="SchliesseDisziplinenDialog" disabled="@speichertDisziplinen"></button>
+                </div>
+                <div class="modal-body" @onclick="() => zeigtDisziplinenAuswahl = false">
+                    <div class="disziplinen-toolbar" role="toolbar" aria-label="Disziplinen hinzufügen, sortieren und entfernen">
+                        <div class="dropdown" @onclick:stopPropagation="true">
+                            <button type="button" class="btn btn-outline-secondary" aria-label="Disziplin anhängen"
+                                    aria-expanded="@zeigtDisziplinenAuswahl" aria-controls="disziplinen-auswahl"
+                                    disabled="@speichertDisziplinen" @onclick="() => zeigtDisziplinenAuswahl = !zeigtDisziplinenAuswahl">
+                                <img src="@Assets["icons/plus-square.svg"]" alt="" aria-hidden="true" />
+                            </button>
+                            @if (zeigtDisziplinenAuswahl)
+                            {
+                                var verfuegbareDisziplinen = disziplinen
+                                    .Where(d => !disziplinenEntwurf.Contains(d.Key))
+                                    .OrderBy(d => d.Value, StringComparer.CurrentCultureIgnoreCase)
+                                    .ThenBy(d => d.Key)
+                                    .ToList();
+                                <div id="disziplinen-auswahl" class="dropdown-menu show disziplinen-auswahl">
+                                    @if (verfuegbareDisziplinen.Count == 0)
+                                    {
+                                        <span class="dropdown-item-text text-body-secondary">Keine weiteren Disziplinen verfügbar.</span>
+                                    }
+                                    @foreach (var disziplin in verfuegbareDisziplinen)
+                                    {
+                                        <button @key="disziplin.Key" type="button" class="dropdown-item" @onclick="() => FuegeDisziplinHinzuAsync(disziplin.Key)">
+                                            @(string.IsNullOrWhiteSpace(disziplin.Value) ? $"Disziplin {disziplin.Key}" : disziplin.Value)
+                                        </button>
+                                    }
+                                </div>
+                            }
+                        </div>
+                        <button type="button" class="btn btn-outline-secondary" aria-label="Eine Position nach oben"
+                                disabled="@(!KannNachObenVerschieben)" @onclick="() => VerschiebeDisziplin(-1)">
+                            <img src="@Assets["icons/arrow-up.svg"]" alt="" aria-hidden="true" />
+                        </button>
+                        <button type="button" class="btn btn-outline-secondary" aria-label="Eine Position nach unten"
+                                disabled="@(!KannNachUntenVerschieben)" @onclick="() => VerschiebeDisziplin(1)">
+                            <img src="@Assets["icons/arrow-down.svg"]" alt="" aria-hidden="true" />
+                        </button>
+                        <button type="button" class="btn btn-outline-danger" aria-label="Disziplin entfernen"
+                                disabled="@(ausgewaehlteDisziplinIndex is null || speichertDisziplinen)" @onclick="EntferneDisziplin">
+                            <img src="@Assets["icons/trash.svg"]" alt="" aria-hidden="true" />
+                        </button>
+                    </div>
+
+                    @if (disziplinenEntwurf.Count == 0)
+                    {
+                        <p class="text-body-secondary mb-0">Für diesen Wettkampf sind keine Disziplinen zugeordnet.</p>
+                    }
+                    else
+                    {
+                        <div class="list-group disziplinen-liste">
+                            @for (var index = 0; index < disziplinenEntwurf.Count; index++)
+                            {
+                                var zeilenIndex = index;
+                                var disziplinId = disziplinenEntwurf[index];
+                                var name = disziplinen.TryGetValue(disziplinId, out var disziplinName) && !string.IsNullOrWhiteSpace(disziplinName)
+                                    ? disziplinName
+                                    : $"Disziplin {disziplinId}";
+                                <button @key="index" type="button" class="list-group-item list-group-item-action @(ausgewaehlteDisziplinIndex == index ? "active" : string.Empty)"
+                                        aria-pressed="@(ausgewaehlteDisziplinIndex == index)" disabled="@speichertDisziplinen" @onclick="() => WaehleDisziplin(zeilenIndex)">
+                                    @name
+                                </button>
+                            }
+                        </div>
+                    }
+
+                    @if (disziplinenFehler is not null)
+                    {
+                        <div class="text-danger mt-3" role="alert">@disziplinenFehler</div>
+                    }
+                    @if (speichertDisziplinen)
+                    {
+                        <div class="text-body-secondary mt-3" role="status">Wird gespeichert ...</div>
+                    }
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
 @code {
     private Veranstaltung? veranstaltung;
     private bool laedt = true;
     private string? fehlermeldung;
     private List<VeranstaltungsDefinition> veranstaltungsdefinitionen = [];
+    private Dictionary<int, string?> disziplinen = [];
     private int? ausgewaehlteDefinitionId;
     private readonly Dictionary<int, WettkampfdatenForm> wettkampfdaten = [];
     private readonly SemaphoreSlim speicherSperre = new(1, 1);
+    private Wettkampf? bearbeiteterWettkampf;
+    private List<int> disziplinenEntwurf = [];
+    private int? ausgewaehlteDisziplinIndex;
+    private bool speichertDisziplinen;
+    private bool zeigtDisziplinenAuswahl;
+    private string? disziplinenFehler;
 
     private VeranstaltungsDefinition? AusgewaehlteDefinition =>
         veranstaltungsdefinitionen.FirstOrDefault(d => d.Id == ausgewaehlteDefinitionId);
+
+    private bool KannNachObenVerschieben =>
+        !speichertDisziplinen && ausgewaehlteDisziplinIndex is > 0;
+
+    private bool KannNachUntenVerschieben =>
+        !speichertDisziplinen && ausgewaehlteDisziplinIndex is { } index && index < disziplinenEntwurf.Count - 1;
 
     protected override async Task OnInitializedAsync()
     {
@@ -124,6 +238,9 @@ else if (AusgewaehlteDefinition is { } definition)
         try
         {
             veranstaltungsdefinitionen = await Repo.GetVeranstaltungsDefinitionenAsync();
+            disziplinen = (await Repo.GetAllDisziplinenAsync())
+                .ToDictionary(d => d.Id, d => d.Name);
+
             foreach (var wettkampf in veranstaltungsdefinitionen.SelectMany(d => d.Wettkaempfe))
             {
                 wettkampfdaten[wettkampf.Id] = new WettkampfdatenForm
@@ -215,6 +332,121 @@ else if (AusgewaehlteDefinition is { } definition)
         {
             daten.Speichert = false;
             speicherSperre.Release();
+        }
+    }
+
+    private void OeffneDisziplinenDialog(Wettkampf wettkampf)
+    {
+        bearbeiteterWettkampf = wettkampf;
+        disziplinenEntwurf = [.. wettkampf.Disziplinen];
+        ausgewaehlteDisziplinIndex = disziplinenEntwurf.Count > 0 ? 0 : null;
+        disziplinenFehler = null;
+        zeigtDisziplinenAuswahl = false;
+    }
+
+    private void SchliesseDisziplinenDialog()
+    {
+        if (speichertDisziplinen)
+        {
+            return;
+        }
+
+        bearbeiteterWettkampf = null;
+        disziplinenEntwurf = [];
+        ausgewaehlteDisziplinIndex = null;
+        disziplinenFehler = null;
+        zeigtDisziplinenAuswahl = false;
+    }
+
+    private void WaehleDisziplin(int index)
+    {
+        ausgewaehlteDisziplinIndex = index;
+    }
+
+    private async Task VerschiebeDisziplin(int richtung)
+    {
+        if (speichertDisziplinen || ausgewaehlteDisziplinIndex is not { } index
+            || index < 0
+            || index >= disziplinenEntwurf.Count)
+        {
+            return;
+        }
+
+        var neuerIndex = index + richtung;
+        if (neuerIndex < 0 || neuerIndex >= disziplinenEntwurf.Count)
+        {
+            return;
+        }
+
+        (disziplinenEntwurf[index], disziplinenEntwurf[neuerIndex]) =
+            (disziplinenEntwurf[neuerIndex], disziplinenEntwurf[index]);
+        ausgewaehlteDisziplinIndex = neuerIndex;
+        await SpeichereDisziplinenAsync(index);
+    }
+
+    private async Task EntferneDisziplin()
+    {
+        if (speichertDisziplinen || ausgewaehlteDisziplinIndex is not { } index
+            || index < 0
+            || index >= disziplinenEntwurf.Count)
+        {
+            return;
+        }
+
+        disziplinenEntwurf.RemoveAt(index);
+        ausgewaehlteDisziplinIndex = disziplinenEntwurf.Count == 0
+            ? null
+            : Math.Min(index, disziplinenEntwurf.Count - 1);
+        await SpeichereDisziplinenAsync(index);
+    }
+
+    private async Task FuegeDisziplinHinzuAsync(int disziplinId)
+    {
+        if (speichertDisziplinen || bearbeiteterWettkampf is null || disziplinenEntwurf.Contains(disziplinId))
+        {
+            return;
+        }
+
+        var vorherigerIndex = ausgewaehlteDisziplinIndex;
+        zeigtDisziplinenAuswahl = false;
+        disziplinenEntwurf.Add(disziplinId);
+        ausgewaehlteDisziplinIndex = disziplinenEntwurf.Count - 1;
+        await SpeichereDisziplinenAsync(vorherigerIndex);
+    }
+
+    private async Task SpeichereDisziplinenAsync(int? vorherigerIndex)
+    {
+        if (bearbeiteterWettkampf is null)
+        {
+            return;
+        }
+
+        speichertDisziplinen = true;
+        disziplinenFehler = null;
+        var gespeichert = false;
+        try
+        {
+            await Repo.UpdateWettkampfDisziplinenAsync(bearbeiteterWettkampf.Id,
+                bearbeiteterWettkampf.VeranstaltungsDefinitionId, disziplinenEntwurf);
+            bearbeiteterWettkampf.Disziplinen = [.. disziplinenEntwurf];
+            gespeichert = true;
+        }
+        catch (InvalidOperationException ex)
+        {
+            disziplinenFehler = ex.Message;
+        }
+        catch (Microsoft.EntityFrameworkCore.DbUpdateException)
+        {
+            disziplinenFehler = "Die Änderung konnte nicht gespeichert werden und wurde zurückgesetzt. Bitte versuchen Sie die Aktion erneut.";
+        }
+        finally
+        {
+            if (!gespeichert)
+            {
+                disziplinenEntwurf = [.. bearbeiteterWettkampf.Disziplinen];
+                ausgewaehlteDisziplinIndex = vorherigerIndex;
+            }
+            speichertDisziplinen = false;
         }
     }
 

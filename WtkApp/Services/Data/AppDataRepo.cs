@@ -301,6 +301,17 @@ public class AppDataRepo
         await context.SaveChangesAsync();
     }
 
+    public async Task UpdateWettkampfDisziplinenAsync(int id, int definitionId, List<int> disziplinen)
+    {
+        await using var context = await _contextFactory.CreateDbContextAsync();
+        var wettkampf = await context.Wettkaempfe
+            .FirstOrDefaultAsync(w => w.Id == id && w.VeranstaltungsDefinitionId == definitionId)
+            ?? throw new InvalidOperationException("Der Wettkampf wurde nicht gefunden.");
+
+        wettkampf.Disziplinen = [.. disziplinen];
+        await context.SaveChangesAsync();
+    }
+
     /// <summary>
     /// Holt Vereine basierend auf einer Liste von Vereinsnummern
     /// </summary>
@@ -320,6 +331,13 @@ public class AppDataRepo
     public async Task<List<Verein>> GetAllVereine()
     {
         return await _context.Vereine
+            .AsNoTracking()
+            .ToListAsync();
+    }
+
+    public async Task<List<Disziplin>> GetAllDisziplinenAsync()
+    {
+        return await _context.Disziplinen
             .AsNoTracking()
             .ToListAsync();
     }
