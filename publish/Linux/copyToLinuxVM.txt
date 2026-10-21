@@ -1,0 +1,35 @@
+## pre
+erstmal gucken ob ssh im linux läuft:
+```
+sudo systemctl status ssh
+```
+
+wenn nicht, dann
+```
+sudo apt install openssh-server -y
+sudo systemctl enable ssh
+sudo systemctl start ssh
+```
+
+## copy
+dann im terminal:
+```
+ip a
+```
+Suche nach einer Adresse wie 192.168.x.x.
+
+in powershell
+```
+# copy into vm
+scp C:\Users\fs00037850\source\repos\WtkBlazorApp\publish\Linux\output\wtkapp_1.0.0_amd64.deb ich@172.26.220.40:/home/ich/
+
+#copy from vm
+scp ich@172.26.220.40:/home/ich/Dokumente/logdok.txt .
+```
+
+im terminal zum installieren
+```
+sudo apt install ./wtkapp_1.0.0_amd64.deb
+cd /opt/wtkapp
+./WtkApp
+```
