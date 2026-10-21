@@ -1,0 +1,252 @@
+@page "/einstellungen/disziplinendaten"
+@rendermode InteractiveServer
+@layout MainLayout
+@using WtkApp.Models
+@inject WtkApp.Services.Data.AppDataRepo Repo
+@inject ILogger<DisziplinenDaten> Logger
+
+<PageTitle>DisziplinenDaten</PageTitle>
+
+<h1>DisziplinenDaten</h1>
+
+@if (laedt)
+{
+    <div class="text-body-secondary mt-3" role="status">Disziplinen werden geladen ...</div>
+}
+else if (!string.IsNullOrWhiteSpace(fehlermeldung))
+{
+    <div class="alert alert-danger mt-3" role="alert">@fehlermeldung</div>
+}
+else
+{
+    <div class="disziplinen-toolbar mt-4" role="toolbar" aria-label="Disziplinen verwalten">
+        <button type="button" class="btn btn-outline-secondary" title="Neue Disziplin" aria-label="Neue Disziplin"
+                disabled="@bearbeitetDisziplinen" @onclick="NeueDisziplinAsync">
+            <img src="@Assets["icons/plus-square.svg"]" alt="" aria-hidden="true" />
+        </button>
+        <button type="button" class="btn btn-outline-secondary" title="Ausgewählte Disziplin löschen" aria-label="Ausgewählte Disziplin löschen"
+                disabled="@(bearbeitetDisziplinen || aktiveDisziplinId is null)" @onclick="LoescheDisziplinAsync">
+            <img src="@Assets["icons/trash.svg"]" alt="" aria-hidden="true" />
+        </button>
+    </div>
+    @if (aktionsFehler is not null)
+    {
+        <div class="alert alert-danger" role="alert">@aktionsFehler</div>
+    }
+    @if (bearbeitetDisziplinen)
+    {
+        <div class="text-body-secondary mb-3" role="status">Wird gespeichert ...</div>
+    }
+    @if (disziplinen.Count == 0)
+    {
+        <div class="alert alert-info">Es sind keine Disziplinen definiert.</div>
+    }
+    else
+    {
+    <div class="table-responsive">
+        <table class="table table-striped table-bordered disziplinendaten-table">
+            <thead>
+                <tr>
+                    <th scope="col">ID</th>
+                    <th scope="col">Name</th>
+                    <th scope="col">Formel</th>
+                    <th scope="col">Format</th>
+                    <th scope="col">Info</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var disziplin in disziplinen)
+                {
+                    var daten = disziplinendaten[disziplin.Id];
+                    <tr @key="disziplin.Id" class="@(aktiveDisziplinId == disziplin.Id ? "table-active" : null)">
+                        <td>@disziplin.Id</td>
+                        <td class="eingabe-cell">
+                            <input class="form-control" aria-label="Name" disabled="@bearbeitetDisziplinen" @onfocus="() => aktiveDisziplinId = disziplin.Id" @bind="daten.Name" @bind:event="oninput" @onblur="() => SpeichernAsync(disziplin, daten)" />
+                        </td>
+                        <td class="eingabe-cell">
+                            <input class="form-control" aria-label="Formel" disabled="@bearbeitetDisziplinen" @onfocus="() => aktiveDisziplinId = disziplin.Id" @bind="daten.Formel" @bind:event="oninput" @onblur="() => SpeichernAsync(disziplin, daten)" />
+                        </td>
+                        <td>@(disziplin.Format ?? "—")</td>
+                        <td class="eingabe-cell">
+                            <input class="form-control" aria-label="Info" disabled="@bearbeitetDisziplinen" @onfocus="() => aktiveDisziplinId = disziplin.Id" @bind="daten.Info" @bind:event="oninput" @onblur="() => SpeichernAsync(disziplin, daten)" />
+                        </td>
+                    </tr>
+                    @if (daten.Fehler is not null || daten.Speichert || daten.Gespeichert)
+                    {
+                        <tr @key="daten">
+                            <td colspan="5">
+                                @if (daten.Fehler is not null)
+                                {
+                                    <div class="text-danger" role="alert">@daten.Fehler</div>
+                                }
+                                else if (daten.Speichert)
+                                {
+                                    <div class="text-body-secondary" role="status">Wird gespeichert ...</div>
+                                }
+                                else
+                                {
+                                    <div class="text-success" role="status">Gespeichert.</div>
+                                }
+                            </td>
+                        </tr>
+                    }
+                }
+            </tbody>
+        </table>
+    </div>
+    }
+}
+
+@code {
+    private List<Disziplin> disziplinen = [];
+    private readonly Dictionary<int, DisziplinendatenForm> disziplinendaten = [];
+    private readonly SemaphoreSlim speicherSperre = new(1, 1);
+    private bool laedt = true;
+    private string? fehlermeldung;
+    private int? aktiveDisziplinId;
+    private bool bearbeitetDisziplinen;
+    private string? aktionsFehler;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            disziplinen = (await Repo.GetAllDisziplinenAsync())
+                .OrderBy(d => d.Name, StringComparer.CurrentCultureIgnoreCase)
+                .ThenBy(d => d.Id)
+                .ToList();
+
+            foreach (var disziplin in disziplinen)
+            {
+                disziplinendaten[disziplin.Id] = new DisziplinendatenForm
+                {
+                    Name = disziplin.Name,
+                    Formel = disziplin.Formel,
+                    Info = disziplin.Info
+                };
+            }
+        }
+        catch (Exception ex) when (ex is Microsoft.Data.Sqlite.SqliteException or InvalidOperationException)
+        {
+            Logger.LogError(ex, "Die Disziplinen konnten nicht aus der Datenbank geladen werden.");
+            fehlermeldung = "Die Disziplinen konnten nicht aus der Datenbank geladen werden.";
+        }
+        finally
+        {
+            laedt = false;
+        }
+    }
+
+    private async Task SpeichernAsync(Disziplin disziplin, DisziplinendatenForm daten)
+    {
+        await speicherSperre.WaitAsync();
+        try
+        {
+            if (!disziplinendaten.ContainsKey(disziplin.Id))
+            {
+                return;
+            }
+
+            daten.Fehler = null;
+            daten.Gespeichert = false;
+            var name = daten.Name;
+            var formel = daten.Formel;
+            var info = daten.Info;
+            if (name == disziplin.Name && formel == disziplin.Formel && info == disziplin.Info)
+            {
+                return;
+            }
+
+            daten.Speichert = true;
+            await Repo.UpdateDisziplinendatenAsync(disziplin.Id, name, formel, info);
+            disziplin.Name = name;
+            disziplin.Formel = formel;
+            disziplin.Info = info;
+            daten.Gespeichert = true;
+        }
+        catch (InvalidOperationException ex)
+        {
+            Logger.LogError(ex, "Die Disziplin {DisziplinId} konnte nicht gespeichert werden.", disziplin.Id);
+            daten.Fehler = ex.Message;
+        }
+        catch (Exception ex) when (ex is Microsoft.EntityFrameworkCore.DbUpdateException or Microsoft.Data.Sqlite.SqliteException)
+        {
+            Logger.LogError(ex, "Die Disziplin {DisziplinId} konnte nicht gespeichert werden.", disziplin.Id);
+            daten.Fehler = "Die Änderungen konnten nicht gespeichert werden. Bitte das Feld erneut verlassen, um es noch einmal zu versuchen.";
+        }
+        finally
+        {
+            daten.Speichert = false;
+            speicherSperre.Release();
+        }
+    }
+
+    private async Task NeueDisziplinAsync()
+    {
+        if (bearbeitetDisziplinen)
+        {
+            return;
+        }
+
+        bearbeitetDisziplinen = true;
+        aktionsFehler = null;
+        await speicherSperre.WaitAsync();
+        try
+        {
+            var disziplin = await Repo.AddDisziplinAsync();
+            disziplinen.Add(disziplin);
+            disziplinendaten[disziplin.Id] = new DisziplinendatenForm { Name = disziplin.Name };
+        }
+        catch (Exception ex) when (ex is Microsoft.EntityFrameworkCore.DbUpdateException
+            or Microsoft.Data.Sqlite.SqliteException or InvalidOperationException)
+        {
+            Logger.LogError(ex, "Die neue Disziplin konnte nicht angelegt werden.");
+            aktionsFehler = "Die neue Disziplin konnte nicht angelegt werden. Bitte erneut versuchen.";
+        }
+        finally
+        {
+            bearbeitetDisziplinen = false;
+            speicherSperre.Release();
+        }
+    }
+
+    private async Task LoescheDisziplinAsync()
+    {
+        if (bearbeitetDisziplinen || aktiveDisziplinId is not { } id)
+        {
+            return;
+        }
+
+        bearbeitetDisziplinen = true;
+        aktionsFehler = null;
+        await speicherSperre.WaitAsync();
+        try
+        {
+            await Repo.DeleteDisziplinAsync(id);
+            disziplinen.RemoveAll(d => d.Id == id);
+            disziplinendaten.Remove(id);
+            aktiveDisziplinId = null;
+        }
+        catch (Exception ex) when (ex is Microsoft.EntityFrameworkCore.DbUpdateException
+            or Microsoft.Data.Sqlite.SqliteException or InvalidOperationException)
+        {
+            Logger.LogError(ex, "Die Disziplin {DisziplinId} konnte nicht gelöscht werden.", id);
+            aktionsFehler = "Die Disziplin konnte nicht gelöscht werden. Bitte erneut versuchen.";
+        }
+        finally
+        {
+            bearbeitetDisziplinen = false;
+            speicherSperre.Release();
+        }
+    }
+
+    private sealed class DisziplinendatenForm
+    {
+        public string? Name { get; set; }
+        public string? Formel { get; set; }
+        public string? Info { get; set; }
+        public string? Fehler { get; set; }
+        public bool Speichert { get; set; }
+        public bool Gespeichert { get; set; }
+    }
+}

@@ -342,6 +342,45 @@ public class AppDataRepo
             .ToListAsync();
     }
 
+    public async Task UpdateDisziplinendatenAsync(int id, string? name, string? formel, string? info)
+    {
+        await using var context = await _contextFactory.CreateDbContextAsync();
+        var disziplin = await context.Disziplinen.FirstOrDefaultAsync(d => d.Id == id)
+            ?? throw new InvalidOperationException("Die Disziplin wurde nicht gefunden.");
+
+        disziplin.Name = name;
+        disziplin.Formel = formel;
+        disziplin.Info = info;
+        await context.SaveChangesAsync();
+    }
+
+    public async Task<Disziplin> AddDisziplinAsync()
+    {
+        await using var context = await _contextFactory.CreateDbContextAsync();
+        var disziplin = new Disziplin { Name = "neue disziplin" };
+        context.Disziplinen.Add(disziplin);
+        await context.SaveChangesAsync();
+        return disziplin;
+    }
+
+    public async Task DeleteDisziplinAsync(int id)
+    {
+        await using var context = await _contextFactory.CreateDbContextAsync();
+        await using var transaction = await context.Database.BeginTransactionAsync();
+        var disziplin = await context.Disziplinen.FirstOrDefaultAsync(d => d.Id == id)
+            ?? throw new InvalidOperationException("Die Disziplin wurde nicht gefunden.");
+
+        var wettkaempfe = await context.Wettkaempfe.ToListAsync();
+        foreach (var wettkampf in wettkaempfe)
+        {
+            wettkampf.Disziplinen.RemoveAll(disziplinId => disziplinId == id);
+        }
+
+        context.Disziplinen.Remove(disziplin);
+        await context.SaveChangesAsync();
+        await transaction.CommitAsync();
+    }
+
     public async Task<List<Disziplin>> GetDisziplinenByIdsAsync(List<int> disziplinIds)
     {
         if (disziplinIds == null || disziplinIds.Count == 0)
