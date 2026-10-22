@@ -46,6 +46,14 @@ else if (AusgewaehlteDefinition is { } definition)
                     disabled="@erstelltWettkampfWird" @onclick="() => FuegeWettkampfHinzuAsync(definition)">
                 <img src="@Assets["icons/plus-square.svg"]" alt="" aria-hidden="true" />
             </button>
+            <button type="button" class="btn btn-outline-secondary" title="Ausgewählten Wettkampf duplizieren" aria-label="Ausgewählten Wettkampf duplizieren"
+                    disabled="@(erstelltWettkampfWird || AktiverWettkampf(definition) is null)" @onclick="() => DupliziereWettkampfAsync(definition)">
+                <img src="@Assets["icons/copy.svg"]" alt="" aria-hidden="true" />
+            </button>
+            <button type="button" class="btn btn-outline-secondary" title="Ausgewählten Wettkampf löschen" aria-label="Ausgewählten Wettkampf löschen"
+                    disabled="@(erstelltWettkampfWird || AktiverWettkampf(definition) is null)" @onclick="() => LoescheWettkampfAsync(definition)">
+                <img src="@Assets["icons/trash.svg"]" alt="" aria-hidden="true" />
+            </button>
         </div>
         <div class="table-responsive">
             <table class="table table-striped table-bordered wettkampfdaten-table">
@@ -62,7 +70,8 @@ else if (AusgewaehlteDefinition is { } definition)
                     @foreach (var wettkampf in definition.Wettkaempfe.OrderBy(w => w.Wettkampfnummer, StringComparer.OrdinalIgnoreCase))
                     {
                         var daten = wettkampfdaten[wettkampf.Id];
-                        <tr @key="wettkampf.Id">
+                        <tr @key="wettkampf.Id" class="@(aktiverWettkampfId == wettkampf.Id ? "table-active" : null)"
+                            @onfocusin="() => aktiverWettkampfId = wettkampf.Id">
                             <td>
                                 <input class="form-control" aria-label="Wettkampfnummer" @bind="daten.Nummer" @bind:event="oninput" @onblur="() => SpeichernAsync(wettkampf, daten)" />
                             </td>
@@ -93,25 +102,6 @@ else if (AusgewaehlteDefinition is { } definition)
                                 </select>
                             </td>
                         </tr>
-                        @if (daten.Fehler is not null || daten.Speichert || daten.Gespeichert)
-                        {
-                            <tr @key="daten" class="wettkampf-status">
-                                <td colspan="5">
-                                    @if (daten.Fehler is not null)
-                                    {
-                                        <div class="text-danger" role="alert">@daten.Fehler</div>
-                                    }
-                                    else if (daten.Speichert)
-                                    {
-                                        <div class="text-body-secondary" role="status">Wird gespeichert ...</div>
-                                    }
-                                    else
-                                    {
-                                        <div class="text-success" role="status">Gespeichert.</div>
-                                    }
-                                </td>
-                            </tr>
-                        }
                     }
                 </tbody>
             </table>
@@ -119,9 +109,26 @@ else if (AusgewaehlteDefinition is { } definition)
     </section>
 }
 
-@if (!string.IsNullOrWhiteSpace(fehlermeldung))
+@if (!string.IsNullOrWhiteSpace(fehlermeldung) || speicherFehler is not null || speichert || gespeichert)
 {
-    <div class="alert alert-danger mt-3" role="alert">@fehlermeldung</div>
+    <footer class="wettkampfdaten-footer mt-3">
+        @if (!string.IsNullOrWhiteSpace(fehlermeldung))
+        {
+            <div class="text-danger" role="alert">@fehlermeldung</div>
+        }
+        @if (speicherFehler is not null)
+        {
+            <div class="text-danger" role="alert">@speicherFehler</div>
+        }
+        else if (speichert)
+        {
+            <div class="text-body-secondary" role="status">Wird gespeichert ...</div>
+        }
+        else if (gespeichert)
+        {
+            <div class="text-success" role="status">Gespeichert.</div>
+        }
+    </footer>
 }
 
 @if (bearbeiteterWettkampf is not null)
@@ -217,7 +224,11 @@ else if (AusgewaehlteDefinition is { } definition)
     private bool laedt = true;
     private bool erstelltDefinitionWird;
     private bool erstelltWettkampfWird;
+    private int? aktiverWettkampfId;
     private string? fehlermeldung;
+    private string? speicherFehler;
+    private bool speichert;
+    private bool gespeichert;
     private List<VeranstaltungsDefinition> veranstaltungsdefinitionen = [];
     private readonly Dictionary<int, string> gespeicherteDefinitionsnamen = [];
     private Dictionary<int, string?> disziplinen = [];
@@ -233,6 +244,9 @@ else if (AusgewaehlteDefinition is { } definition)
 
     private VeranstaltungsDefinition? AusgewaehlteDefinition =>
         veranstaltungsdefinitionen.FirstOrDefault(d => d.Id == ausgewaehlteDefinitionId);
+
+    private Wettkampf? AktiverWettkampf(VeranstaltungsDefinition definition) =>
+        definition.Wettkaempfe.FirstOrDefault(w => w.Id == aktiverWettkampfId);
 
     private bool KannNachObenVerschieben =>
         !speichertDisziplinen && ausgewaehlteDisziplinIndex is > 0;
@@ -287,13 +301,13 @@ else if (AusgewaehlteDefinition is { } definition)
         await speicherSperre.WaitAsync();
         try
         {
-            daten.Fehler = null;
-            daten.Gespeichert = false;
+            speicherFehler = null;
+            gespeichert = false;
             var nummer = daten.Nummer.Trim();
             var name = daten.Name.Trim();
             if (nummer.Length == 0 || name.Length == 0)
             {
-                daten.Fehler = "Bitte Wettkampfnummer und Wettkampfname eingeben.";
+                speicherFehler = "Bitte Wettkampfnummer und Wettkampfname eingeben.";
                 return;
             }
 
@@ -303,14 +317,14 @@ else if (AusgewaehlteDefinition is { } definition)
             {
                 if (!Regex.IsMatch(alterText, @"^[0-9]{1,2}(?:\s*[-/\\,]\s*[0-9]{1,2})?$"))
                 {
-                    daten.Fehler = "Bitte ein Alter von 0 bis 99 oder einen Bereich wie 12-13 eingeben.";
+                    speicherFehler = "Bitte ein Alter von 0 bis 99 oder einen Bereich wie 12-13 eingeben.";
                     return;
                 }
 
                 alter = new Alter(alterText);
                 if (alter.MinValue > alter.MaxValue)
                 {
-                    daten.Fehler = "Das Mindestalter darf nicht größer als das Höchstalter sein.";
+                    speicherFehler = "Das Mindestalter darf nicht größer als das Höchstalter sein.";
                     return;
                 }
             }
@@ -324,7 +338,7 @@ else if (AusgewaehlteDefinition is { } definition)
                 return;
             }
 
-            daten.Speichert = true;
+            speichert = true;
             await Repo.UpdateWettkampfdatenAsync(wettkampf.Id, wettkampf.VeranstaltungsDefinitionId,
                 nummer, name, alter, männlich, weiblich);
             wettkampf.Wettkampfnummer = nummer;
@@ -332,19 +346,19 @@ else if (AusgewaehlteDefinition is { } definition)
             wettkampf.Altersklasse = alter;
             wettkampf.Männlich = männlich;
             wettkampf.Weiblich = weiblich;
-            daten.Gespeichert = true;
+            gespeichert = true;
         }
         catch (InvalidOperationException ex)
         {
-            daten.Fehler = ex.Message;
+            speicherFehler = ex.Message;
         }
         catch (Microsoft.EntityFrameworkCore.DbUpdateException)
         {
-            daten.Fehler = "Die Änderungen konnten nicht gespeichert werden. Bitte das Feld erneut verlassen, um es noch einmal zu versuchen.";
+            speicherFehler = "Die Änderungen konnten nicht gespeichert werden. Bitte das Feld erneut verlassen, um es noch einmal zu versuchen.";
         }
         finally
         {
-            daten.Speichert = false;
+            speichert = false;
             speicherSperre.Release();
         }
     }
@@ -353,6 +367,7 @@ else if (AusgewaehlteDefinition is { } definition)
     {
         var wert = args.Value?.ToString();
         fehlermeldung = null;
+        aktiverWettkampfId = null;
 
         if (wert == "create")
         {
@@ -416,6 +431,85 @@ else if (AusgewaehlteDefinition is { } definition)
         }
         finally
         {
+            erstelltWettkampfWird = false;
+        }
+    }
+
+    private async Task DupliziereWettkampfAsync(VeranstaltungsDefinition definition)
+    {
+        if (AktiverWettkampf(definition) is not { } vorlage)
+        {
+            return;
+        }
+
+        erstelltWettkampfWird = true;
+        fehlermeldung = null;
+
+        // Wartet auf ein evtl. durch den Fokuswechsel ausgelöstes Speichern der Vorlage.
+        await speicherSperre.WaitAsync();
+        try
+        {
+            var kopie = await Repo.DuplicateWettkampfAsync(vorlage.Id, definition.Id);
+            definition.Wettkaempfe.Add(kopie);
+            wettkampfdaten[kopie.Id] = new WettkampfdatenForm
+            {
+                Nummer = kopie.Wettkampfnummer,
+                Name = kopie.Wettkampfname,
+                Altersklasse = kopie.Altersklasse?.GetString() ?? string.Empty,
+                Geschlecht = (kopie.Männlich, kopie.Weiblich) switch
+                {
+                    (true, true) => "m/w",
+                    (true, false) => "m",
+                    (false, true) => "w",
+                    _ => string.Empty
+                }
+            };
+            aktiverWettkampfId = kopie.Id;
+        }
+        catch (InvalidOperationException ex)
+        {
+            Logger.LogError(ex, "Wettkampf {WettkampfId} konnte nicht dupliziert werden.", vorlage.Id);
+            fehlermeldung = ex.Message;
+        }
+        catch (Microsoft.EntityFrameworkCore.DbUpdateException ex)
+        {
+            Logger.LogError(ex, "Duplikat von Wettkampf {WettkampfId} konnte nicht gespeichert werden.", vorlage.Id);
+            fehlermeldung = "Der duplizierte Wettkampf konnte nicht gespeichert werden.";
+        }
+        finally
+        {
+            speicherSperre.Release();
+            erstelltWettkampfWird = false;
+        }
+    }
+
+    private async Task LoescheWettkampfAsync(VeranstaltungsDefinition definition)
+    {
+        if (AktiverWettkampf(definition) is not { } wettkampf)
+        {
+            return;
+        }
+
+        erstelltWettkampfWird = true;
+        fehlermeldung = null;
+        await speicherSperre.WaitAsync();
+        try
+        {
+            await Repo.DeleteWettkampfAsync(wettkampf.Id, definition.Id);
+            definition.Wettkaempfe.Remove(wettkampf);
+            wettkampfdaten.Remove(wettkampf.Id);
+            aktiverWettkampfId = null;
+            speicherFehler = null;
+            gespeichert = false;
+        }
+        catch (Exception ex) when (ex is Microsoft.EntityFrameworkCore.DbUpdateException or InvalidOperationException)
+        {
+            Logger.LogError(ex, "Wettkampf {WettkampfId} konnte nicht gelöscht werden.", wettkampf.Id);
+            fehlermeldung = "Der Wettkampf konnte nicht gelöscht werden. Bitte erneut versuchen.";
+        }
+        finally
+        {
+            speicherSperre.Release();
             erstelltWettkampfWird = false;
         }
     }
@@ -579,8 +673,5 @@ else if (AusgewaehlteDefinition is { } definition)
         public string Name { get; set; } = string.Empty;
         public string Altersklasse { get; set; } = string.Empty;
         public string Geschlecht { get; set; } = string.Empty;
-        public string? Fehler { get; set; }
-        public bool Speichert { get; set; }
-        public bool Gespeichert { get; set; }
     }
 }

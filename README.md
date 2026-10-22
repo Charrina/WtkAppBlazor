@@ -6,8 +6,16 @@ Im Verzeichnis `publish/Linux` liegen `publish.bash` und `publish.ps1`.
 Beide Skripte veroeffentlichen die App als selbststaendige Linux-x64-Version
 und legen ein Debian-Paket (`.deb`), ein RPM-Paket (`.rpm`) sowie ein
 portables Archiv (`.tar.gz`) unter `publish/Linux/output` ab. Die
-Versionsnummer ist standardmaessig `1.0.0` und kann mit `WTKAPP_VERSION`
-ueberschrieben werden.
+Versionsnummer stammt aus der MSBuild-Eigenschaft `Version` in
+[`WtkApp/WtkApp.csproj`](WtkApp/WtkApp.csproj):
+
+```xml
+<Version>1.0.0</Version>
+```
+
+Beide Skripte lesen die ausgewertete Projektversion mit `dotnet msbuild`
+fuer Release und Linux x64. Sie wird fuer Paketmetadaten, Dateinamen und
+das Archivverzeichnis verwendet. `WTKAPP_VERSION` wird nicht mehr ausgewertet.
 
 Unter Linux oder WSL mit installiertem .NET 10 SDK, `dpkg-deb`, `rpmbuild`
 und `tar`:
@@ -26,6 +34,19 @@ in der `dpkg-deb`, `rpmbuild` und `tar` installiert sind:
 ```powershell
 .\publish\Linux\publish.ps1
 ```
+
+Das PowerShell-Skript verwendet die Standarddistribution von WSL und prueft
+die Paketwerkzeuge vor dem Publish. Fehlt dort `rpmbuild`, unter Ubuntu/Debian
+einmalig aus PowerShell ausfuehren:
+
+```powershell
+wsl --exec sudo apt update
+wsl --exec sudo apt install rpm
+```
+
+Der RPM-Bau verwendet eine temporaere RPM-Datenbank und benoetigt keine
+Root-Rechte. Da bereits veroeffentlichte .NET-Binaerdateien verpackt werden,
+wird kein separates RPM-Debug-Paket erzeugt.
 
 Das Debian- und RPM-Paket installiert einen Starter im Anwendungsmenue. Beim
 Start wird die App gestartet und der Browser auf `http://localhost` geoeffnet.

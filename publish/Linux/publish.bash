@@ -3,15 +3,21 @@ set -euo pipefail
 
 script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 repo_root="$(cd -- "$script_dir/../.." && pwd)"
+project_path="$repo_root/WtkApp/WtkApp.csproj"
 output_dir="$script_dir/output"
-version="${WTKAPP_VERSION:-1.0.0}"
 
+command -v dotnet >/dev/null || { echo "dotnet is required." >&2; exit 1; }
+if ! version="$(dotnet msbuild "$project_path" -nologo -getProperty:Version \
+    -property:Configuration=Release -property:RuntimeIdentifier=linux-x64 -property:SelfContained=true)"; then
+    printf 'Could not read the project version from %s.\n' "$project_path" >&2
+    exit 1
+fi
+version="${version//$'\r'/}"
 if [[ ! "$version" =~ ^[0-9][0-9A-Za-z.+:~\-]*$ ]]; then
-    printf 'Invalid WTKAPP_VERSION: %s\n' "$version" >&2
+    printf 'Invalid project Version in %s: %s\n' "$project_path" "$version" >&2
     exit 1
 fi
 
-command -v dotnet >/dev/null || { echo "dotnet is required." >&2; exit 1; }
 command -v dpkg-deb >/dev/null || { echo "dpkg-deb is required to create the .deb package." >&2; exit 1; }
 command -v rpmbuild >/dev/null || { echo "rpmbuild is required to create the .rpm package (install the rpm build tools)." >&2; exit 1; }
 command -v tar >/dev/null || { echo "tar is required to create the .tar.gz archive." >&2; exit 1; }
@@ -24,7 +30,7 @@ package_root="$work_dir/package"
 archive_root="$work_dir/archive/WtkApp-${version}-linux-x64"
 rpm_topdir="$work_dir/rpmbuild"
 
-dotnet publish "$repo_root/WtkApp/WtkApp.csproj" \
+dotnet publish "$project_path" \
     --configuration Release \
     --runtime linux-x64 \
     --self-contained true \
@@ -132,12 +138,14 @@ dpkg-deb --build --root-owner-group "$package_root" "$deb_path"
 tar -czf "$archive_path" -C "$work_dir/archive" "WtkApp-${version}-linux-x64"
 
 mkdir -p "$rpm_topdir/BUILD" "$rpm_topdir/BUILDROOT" "$rpm_topdir/RPMS" \
-    "$rpm_topdir/SOURCES" "$rpm_topdir/SPECS" "$rpm_topdir/SRPMS" "$work_dir/rpm-payload"
+    "$rpm_topdir/SOURCES" "$rpm_topdir/SPECS" "$rpm_topdir/SRPMS" "$rpm_topdir/rpmdb" "$work_dir/rpm-payload"
 cp -a "$package_root/opt" "$package_root/usr" "$work_dir/rpm-payload/"
 tar -czf "$rpm_topdir/SOURCES/wtkapp-payload.tar.gz" -C "$work_dir/rpm-payload" .
 rpm_version="${version//:/_}"
 rpm_version="${rpm_version//-/~}"
 cat > "$rpm_topdir/SPECS/wtkapp.spec" <<EOF
+%global debug_package %{nil}
+
 Name: wtkapp
 Version: $rpm_version
 Release: 1%{?dist}
@@ -167,7 +175,7 @@ setcap cap_net_bind_service=+ep /opt/wtkapp/WtkApp
 /usr/bin/wtkapp
 /usr/share/applications/wtkapp.desktop
 EOF
-rpmbuild --define "_topdir $rpm_topdir" --define "_build_name_fmt %{NAME}_%{VERSION}-%{RELEASE}.%{ARCH}.rpm" \
+rpmbuild --define "_topdir $rpm_topdir" --define "_dbpath $rpm_topdir/rpmdb" --define "_build_name_fmt %{NAME}_%{VERSION}-%{RELEASE}.%{ARCH}.rpm" \
     -bb "$rpm_topdir/SPECS/wtkapp.spec"
 rpm_built="$(find "$rpm_topdir/RPMS" -type f -name '*.rpm' -print -quit)"
 if [[ -z "$rpm_built" ]]; then

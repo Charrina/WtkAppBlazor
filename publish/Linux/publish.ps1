@@ -2,8 +2,8 @@ $ErrorActionPreference = "Stop"
 
 $scriptDirectory = $PSScriptRoot
 $repositoryRoot = Split-Path (Split-Path $scriptDirectory -Parent) -Parent
+$projectPath = Join-Path $repositoryRoot "WtkApp\WtkApp.csproj"
 $outputDirectory = Join-Path $scriptDirectory "output"
-$version = if ($env:WTKAPP_VERSION) { $env:WTKAPP_VERSION } else { "1.0.0" }
 
 function Write-LinuxTextFile {
     param(
@@ -18,13 +18,41 @@ function Write-LinuxTextFile {
     [System.IO.File]::WriteAllText($Path, $normalizedContent, [System.Text.Encoding]::ASCII)
 }
 
-if ($version -notmatch '^[0-9][0-9A-Za-z.+:~\-]*$') {
-    throw "Invalid WTKAPP_VERSION: $version"
-}
-
 $dotnet = Get-Command dotnet -ErrorAction SilentlyContinue
 if (-not $dotnet) {
     throw "The .NET 10 SDK is required."
+}
+
+$versionOutput = & dotnet msbuild $projectPath -nologo -getProperty:Version `
+    -property:Configuration=Release -property:RuntimeIdentifier=linux-x64 -property:SelfContained=true
+if ($LASTEXITCODE -ne 0) {
+    throw "Could not read the project version from '$projectPath' (exit code $LASTEXITCODE)."
+}
+$version = ($versionOutput -join "`n").Trim()
+if ($version -notmatch '^[0-9][0-9A-Za-z.+:~\-]*$') {
+    throw "Invalid project Version in '$projectPath': $version"
+}
+
+$runningOnWindows = [System.Runtime.InteropServices.RuntimeInformation]::IsOSPlatform([System.Runtime.InteropServices.OSPlatform]::Windows)
+if ($runningOnWindows) {
+    $wsl = Get-Command wsl.exe -ErrorAction SilentlyContinue
+    if (-not $wsl) {
+        throw "WSL with a Linux distribution is required to create the .deb, .rpm and .tar.gz packages from Windows."
+    }
+
+    foreach ($tool in @("dpkg-deb", "rpmbuild", "tar", "chmod", "find")) {
+        & wsl.exe --exec bash -lc "command -v $tool" | Out-Null
+        if ($LASTEXITCODE -ne 0) {
+            throw "WSL prerequisite check failed for '$tool'. Ensure the default WSL distribution is available and the tool is installed. On Ubuntu/Debian: sudo apt install dpkg rpm tar coreutils findutils"
+        }
+    }
+}
+else {
+    foreach ($tool in @("dpkg-deb", "rpmbuild", "tar", "chmod", "find")) {
+        if (-not (Get-Command $tool -ErrorAction SilentlyContinue)) {
+            throw "$tool is required to create the Linux packages."
+        }
+    }
 }
 
 $workDirectory = Join-Path ([System.IO.Path]::GetTempPath()) ("wtkapp-publish-" + [guid]::NewGuid())
@@ -36,7 +64,7 @@ $packageVersionDirectory = Join-Path $archiveDirectory "WtkApp-$version-linux-x6
 New-Item -ItemType Directory -Path $workDirectory, $outputDirectory -Force | Out-Null
 
 try {
-    & dotnet publish (Join-Path $repositoryRoot "WtkApp\WtkApp.csproj") `
+    & dotnet publish $projectPath `
         --configuration Release `
         --runtime linux-x64 `
         --self-contained true `
@@ -145,6 +173,8 @@ Die Firewall des Linux-Rechners muss TCP-Port 80 freigeben.
     $archivePath = Join-Path $outputDirectory "WtkApp_${version}_linux-x64.tar.gz"
     $rpmVersion = $version.Replace(":", "_").Replace("-", "~")
     $rpmSpec = @'
+%global debug_package %{nil}
+
 Name: wtkapp
 Version: @VERSION@
 Release: 1%{?dist}
@@ -178,13 +208,7 @@ setcap cap_net_bind_service=+ep /opt/wtkapp/WtkApp
     $rpmSpecPath = Join-Path $workDirectory "wtkapp.spec"
     Write-LinuxTextFile $rpmSpecPath $rpmSpec
 
-    $isWindows = [System.Runtime.InteropServices.RuntimeInformation]::IsOSPlatform([System.Runtime.InteropServices.OSPlatform]::Windows)
-    if ($isWindows) {
-        $wsl = Get-Command wsl.exe -ErrorAction SilentlyContinue
-        if (-not $wsl) {
-            throw "WSL with a Linux distribution is required to create the .deb and .tar.gz packages from Windows."
-        }
-
+    if ($runningOnWindows) {
         $linuxWorkDirectory = (& wsl.exe --exec wslpath -a $workDirectory | Select-Object -Last 1).Trim()
         if ($LASTEXITCODE -ne 0 -or -not $linuxWorkDirectory) {
             throw "Could not translate the temporary directory to a WSL path."
@@ -203,13 +227,10 @@ setcap cap_net_bind_service=+ep /opt/wtkapp/WtkApp
 
         $linuxCommand = @"
 set -euo pipefail
-command -v dpkg-deb >/dev/null
-command -v rpmbuild >/dev/null
-command -v tar >/dev/null
 work=$linuxWorkQuoted
 tmp=`$(mktemp -d)
 trap 'rm -rf "`$tmp"' EXIT
-mkdir -p "`$tmp/package" "`$tmp/archive" "`$tmp/rpmbuild/BUILD" "`$tmp/rpmbuild/BUILDROOT" "`$tmp/rpmbuild/RPMS" "`$tmp/rpmbuild/SOURCES" "`$tmp/rpmbuild/SPECS" "`$tmp/rpmbuild/SRPMS" "`$tmp/rpm-payload"
+mkdir -p "`$tmp/package" "`$tmp/archive" "`$tmp/rpmbuild/BUILD" "`$tmp/rpmbuild/BUILDROOT" "`$tmp/rpmbuild/RPMS" "`$tmp/rpmbuild/SOURCES" "`$tmp/rpmbuild/SPECS" "`$tmp/rpmbuild/SRPMS" "`$tmp/rpmbuild/rpmdb" "`$tmp/rpm-payload"
 cp -a "`$work/package/." "`$tmp/package/"
 cp -a "`$work/archive/." "`$tmp/archive/"
 cp -a "`$tmp/package/opt" "`$tmp/package/usr" "`$tmp/rpm-payload/"
@@ -220,11 +241,11 @@ find "`$tmp/archive" -type d -exec chmod 755 {} +
 find "`$tmp/archive" -type f -exec chmod 644 {} +
 find "`$tmp/rpm-payload" -type d -exec chmod 755 {} +
 find "`$tmp/rpm-payload" -type f -exec chmod 644 {} +
-chmod 755 "`$tmp/package/DEBIAN/postinst" "`$tmp/package/usr/bin/wtkapp" "`$tmp/package/opt/wtkapp/WtkApp" "`$tmp/archive/WtkApp-$version-linux-x64/WtkApp"
+chmod 755 "`$tmp/package/DEBIAN/postinst" "`$tmp/package/usr/bin/wtkapp" "`$tmp/package/opt/wtkapp/WtkApp" "`$tmp/archive/WtkApp-$version-linux-x64/WtkApp" "`$tmp/rpm-payload/usr/bin/wtkapp" "`$tmp/rpm-payload/opt/wtkapp/WtkApp"
 dpkg-deb --build --root-owner-group "`$tmp/package" $linuxDebPathQuoted
 tar -czf $linuxArchivePathQuoted -C "`$tmp/archive" "WtkApp-$version-linux-x64"
 tar -czf "`$tmp/rpmbuild/SOURCES/wtkapp-payload.tar.gz" -C "`$tmp/rpm-payload" .
-rpmbuild --define "_topdir `$tmp/rpmbuild" --define "_build_name_fmt %{NAME}_%{VERSION}-%{RELEASE}.%{ARCH}.rpm" -bb "`$tmp/rpmbuild/SPECS/wtkapp.spec"
+rpmbuild --define "_topdir `$tmp/rpmbuild" --define "_dbpath `$tmp/rpmbuild/rpmdb" --define "_build_name_fmt %{NAME}_%{VERSION}-%{RELEASE}.%{ARCH}.rpm" -bb "`$tmp/rpmbuild/SPECS/wtkapp.spec"
 rpm_built=`$(find "`$tmp/rpmbuild/RPMS" -type f -name '*.rpm' -print -quit)
 if [ -z "`$rpm_built" ]; then
     echo "rpmbuild completed without producing an RPM package." >&2
@@ -232,18 +253,15 @@ if [ -z "`$rpm_built" ]; then
 fi
 cp "`$rpm_built" $linuxRpmPathQuoted
 "@
-        $linuxCommand = $linuxCommand -replace "`r", ""
-        & wsl.exe --exec bash -lc $linuxCommand
+        # A script file preserves Bash quoting with Windows PowerShell's native argument handling.
+        $linuxScriptPath = Join-Path $workDirectory "create-packages.bash"
+        Write-LinuxTextFile $linuxScriptPath $linuxCommand
+        & wsl.exe --exec bash "$linuxWorkDirectory/create-packages.bash"
         if ($LASTEXITCODE -ne 0) {
-            throw "WSL package creation failed. Ensure dpkg-deb, rpmbuild and tar are installed."
+            throw "WSL package creation failed with exit code $LASTEXITCODE. See the Linux command output above."
         }
     }
     else {
-        foreach ($tool in @("dpkg-deb", "rpmbuild", "tar", "chmod", "find")) {
-            if (-not (Get-Command $tool -ErrorAction SilentlyContinue)) {
-                throw "$tool is required to create the Linux packages."
-            }
-        }
         & find $packageRoot -type d -exec chmod 755 {} +
         if ($LASTEXITCODE -ne 0) {
             throw "Could not set package directory permissions."
@@ -274,7 +292,7 @@ cp "`$rpm_built" $linuxRpmPathQuoted
         }
         $rpmTopDirectory = Join-Path $workDirectory "rpmbuild"
         $rpmPayloadDirectory = Join-Path $workDirectory "rpm-payload"
-        foreach ($directory in @("BUILD", "BUILDROOT", "RPMS", "SOURCES", "SPECS", "SRPMS")) {
+        foreach ($directory in @("BUILD", "BUILDROOT", "RPMS", "SOURCES", "SPECS", "SRPMS", "rpmdb")) {
             New-Item -ItemType Directory -Path (Join-Path $rpmTopDirectory $directory) -Force | Out-Null
         }
         New-Item -ItemType Directory -Path $rpmPayloadDirectory -Force | Out-Null
@@ -284,7 +302,7 @@ cp "`$rpm_built" $linuxRpmPathQuoted
             throw "Could not create RPM payload archive."
         }
         Copy-Item -LiteralPath $rpmSpecPath -Destination (Join-Path $rpmTopDirectory "SPECS\wtkapp.spec")
-        & rpmbuild --define "_topdir $rpmTopDirectory" --define "_build_name_fmt %{NAME}_%{VERSION}-%{RELEASE}.%{ARCH}.rpm" -bb (Join-Path $rpmTopDirectory "SPECS\wtkapp.spec")
+        & rpmbuild --define "_topdir $rpmTopDirectory" --define "_dbpath $(Join-Path $rpmTopDirectory 'rpmdb')" --define "_build_name_fmt %{NAME}_%{VERSION}-%{RELEASE}.%{ARCH}.rpm" -bb (Join-Path $rpmTopDirectory "SPECS\wtkapp.spec")
         if ($LASTEXITCODE -ne 0) {
             throw "rpmbuild failed with exit code $LASTEXITCODE."
         }

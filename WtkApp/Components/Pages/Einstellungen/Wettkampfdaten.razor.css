@@ -1,16 +1,16 @@
-.wettkampfdaten-table tbody tr:not(.wettkampf-status) > td {
+.wettkampfdaten-table tbody tr > td {
     height: 1px;
     padding: 0;
 }
 
-.wettkampfdaten-table tbody tr:not(.wettkampf-status) > td.disziplinen-cell {
+.wettkampfdaten-table tbody tr > td.disziplinen-cell {
     height: auto;
     padding: 0.375rem 0.75rem;
     vertical-align: top;
     user-select: none;
 }
 
-.wettkampfdaten-table tbody tr:not(.wettkampf-status) > td.disziplinen-cell:hover {
+.wettkampfdaten-table tbody tr > td.disziplinen-cell:hover {
     background-color: var(--bs-primary-bg-subtle);
 }
 

@@ -324,6 +324,41 @@ public class AppDataRepo
         return wettkampf;
     }
 
+    public async Task DeleteWettkampfAsync(int id, int definitionId)
+    {
+        await using var context = await _contextFactory.CreateDbContextAsync();
+        var wettkampf = await context.Wettkaempfe
+            .FirstOrDefaultAsync(w => w.Id == id && w.VeranstaltungsDefinitionId == definitionId)
+            ?? throw new InvalidOperationException("Der Wettkampf wurde nicht gefunden.");
+
+        context.Wettkaempfe.Remove(wettkampf);
+        await context.SaveChangesAsync();
+    }
+
+    public async Task<Wettkampf> DuplicateWettkampfAsync(int id, int definitionId)
+    {
+        await using var context = await _contextFactory.CreateDbContextAsync();
+        var vorlage = await context.Wettkaempfe
+            .AsNoTracking()
+            .FirstOrDefaultAsync(w => w.Id == id && w.VeranstaltungsDefinitionId == definitionId)
+            ?? throw new InvalidOperationException("Der zu duplizierende Wettkampf wurde nicht gefunden.");
+
+        var kopie = new Wettkampf
+        {
+            VeranstaltungsDefinitionId = vorlage.VeranstaltungsDefinitionId,
+            Wettkampfnummer = vorlage.Wettkampfnummer,
+            Wettkampfname = vorlage.Wettkampfname,
+            WettkampfID = vorlage.WettkampfID,
+            Disziplinen = [.. vorlage.Disziplinen],
+            Männlich = vorlage.Männlich,
+            Weiblich = vorlage.Weiblich,
+            Altersklasse = vorlage.Altersklasse
+        };
+        await context.Wettkaempfe.AddAsync(kopie);
+        await context.SaveChangesAsync();
+        return kopie;
+    }
+
     public async Task UpdateWettkampfdatenAsync(int id, int definitionId, string nummer, string name,
         Alter? altersklasse, bool männlich, bool weiblich)
     {
