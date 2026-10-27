@@ -7,7 +7,7 @@
 @using System.Text.RegularExpressions
 @inject WtkCreateState WkCreateState
 @inject NavigationManager Navigation
-@inject WtkApp.Services.Data.AppDataRepo Repo
+@inject Services.Data.AppDataRepo Repo
 @inject VeranstaltungsDbService VeranstaltungsDbService
 
 <PageTitle>Wettkampf Infos</PageTitle>
@@ -21,30 +21,30 @@
     </div>
 }
 
-<EditForm Model="veranstaltung" OnValidSubmit="HandleValidSubmit" class="mt-4">
+<EditForm Model="_veranstaltung" OnValidSubmit="HandleValidSubmit" class="mt-4">
     <DataAnnotationsValidator />
     <ValidationSummary />
 
     <div class="mb-3">
         <label class="form-label">Name</label>
-        <InputText class="form-control" @bind-Value="veranstaltung.Name" placeholder="Wettkampfname eingeben" />
+        <InputText class="form-control" @bind-Value="_veranstaltung.Name" placeholder="Wettkampfname eingeben" />
     </div>
 
     <div class="mb-3">
         <label class="form-label">Ort</label>
-        <InputText class="form-control" @bind-Value="veranstaltung.Ort" placeholder="Veranstaltungsort eingeben" />
+        <InputText class="form-control" @bind-Value="_veranstaltung.Ort" placeholder="Veranstaltungsort eingeben" />
     </div>
 
     <div class="mb-3">
         <label class="form-label">Datum</label>
-        <InputDate class="form-control" @bind-Value="veranstaltung.Datum" />
+        <InputDate class="form-control" @bind-Value="_veranstaltung.Datum" />
     </div>
 
     <div class="mb-3">
         <label class="form-label">Veranstaltungstyp</label>
-        <InputText class="form-control" @bind-Value="veranstaltung.Veranstaltungstyp" list="veranstaltungstypen" placeholder="z. B. Gerätturnen oder eigener Typ" />
+        <InputText class="form-control" @bind-Value="_veranstaltung.Veranstaltungstyp" list="veranstaltungstypen" placeholder="z. B. Gerätturnen oder eigener Typ" />
         <datalist id="veranstaltungstypen">
-            @foreach (var typ in veranstaltungstypOptionen)
+            @foreach (var typ in _veranstaltungstypOptionen)
             {
                 <option value="@typ"></option>
             }
@@ -56,17 +56,17 @@
     </div>
 </EditForm>
 
-@if (!string.IsNullOrWhiteSpace(fehlermeldung))
+@if (!string.IsNullOrWhiteSpace(_fehlermeldung))
 {
-    <div class="alert alert-danger mt-3">@fehlermeldung</div>
+    <div class="alert alert-danger mt-3">@_fehlermeldung</div>
 }
 
 @code {
-    private Veranstaltung veranstaltung = new();
-    private string? fehlermeldung;
-    private readonly HashSet<string> veranstaltungstypOptionen = [];
-    private readonly Dictionary<string, int> veranstaltungstypIdByName = new(StringComparer.OrdinalIgnoreCase);
-    private readonly List<(string MatchText, string CanonicalName)> KnownWettkampfarten = new();
+    private Veranstaltung _veranstaltung = new();
+    private string? _fehlermeldung;
+    private readonly HashSet<string> _veranstaltungstypOptionen = [];
+    private readonly Dictionary<string, int> _veranstaltungstypIdByName = new(StringComparer.OrdinalIgnoreCase);
+    private readonly List<(string MatchText, string CanonicalName)> _knownWettkampfarten = new();
 
     private bool HasImportedGymnetData =>
         WkCreateState.WettkampfListe.Count > 0 ||
@@ -79,23 +79,23 @@
 
         foreach (var def in bekannteVeranstaltungsDefinitionen)
         {
-            veranstaltungstypOptionen.Add(def.Name);
-            veranstaltungstypIdByName[def.Name] = def.Id;
+            _veranstaltungstypOptionen.Add(def.Name);
+            _veranstaltungstypIdByName[def.Name] = def.Id;
             foreach (var knownName in def.KnownNames)
             {
-                KnownWettkampfarten.Add((knownName, def.Name));
+                _knownWettkampfarten.Add((knownName, def.Name));
             }
         }
 
         if (WkCreateState.WettkampfListe.Count > 0)
         {
             var (bereinigterName, wettkampfart) = ParseVeranstaltungData(WkCreateState.WettkampfListe[0].Wettkampfname);
-            veranstaltung.Name = bereinigterName;
+            _veranstaltung.Name = bereinigterName;
 
             if (!string.IsNullOrWhiteSpace(wettkampfart))
-                veranstaltung.Veranstaltungstyp = wettkampfart;
+                _veranstaltung.Veranstaltungstyp = wettkampfart;
 
-            veranstaltung.VeranstaltungsDefinitionId = ResolveVeranstaltungsDefinitionId(veranstaltung.Veranstaltungstyp);
+            _veranstaltung.VeranstaltungsDefinitionId = ResolveVeranstaltungsDefinitionId(_veranstaltung.Veranstaltungstyp);
         }
     }
 
@@ -106,7 +106,7 @@
             return -1;
         }
 
-        return veranstaltungstypIdByName.TryGetValue(veranstaltungstyp.Trim(), out var id)
+        return _veranstaltungstypIdByName.TryGetValue(veranstaltungstyp.Trim(), out var id)
             ? id
             : -1;
     }
@@ -121,7 +121,7 @@
         var remaining = wettkampfname;
         string? detectedWettkampfart = null;
 
-        foreach (var wettkampfart in KnownWettkampfarten)
+        foreach (var wettkampfart in _knownWettkampfarten)
         {
             var pattern = $@"\b{Regex.Escape(wettkampfart.MatchText)}\b";
 
@@ -145,17 +145,17 @@
 
     private async Task HandleValidSubmit()
     {
-        fehlermeldung = null;
+        _fehlermeldung = null;
 
         try
         {
             var neueVeranstaltung = new Veranstaltung
             {
-                Name = veranstaltung.Name.Trim(),
-                Ort = veranstaltung.Ort.Trim(),
-                Datum = veranstaltung.Datum,
-                Veranstaltungstyp = veranstaltung.Veranstaltungstyp.Trim(),
-                VeranstaltungsDefinitionId = ResolveVeranstaltungsDefinitionId(veranstaltung.Veranstaltungstyp)
+                Name = _veranstaltung.Name.Trim(),
+                Ort = _veranstaltung.Ort.Trim(),
+                Datum = _veranstaltung.Datum,
+                Veranstaltungstyp = _veranstaltung.Veranstaltungstyp.Trim(),
+                VeranstaltungsDefinitionId = ResolveVeranstaltungsDefinitionId(_veranstaltung.Veranstaltungstyp)
             };
 
             // Speichere die neue Veranstaltung in der Veranstaltungs-DB
@@ -166,14 +166,14 @@
 
             var veranstaltungsId = await Repo.AddVeranstaltungAsync(neueVeranstaltung, WkCreateState);
 
-            veranstaltung = new();
+            _veranstaltung = new();
             
 
             Navigation.NavigateTo($"/uebersicht/{veranstaltungsId}");
         }
         catch (Exception ex)
         {
-            fehlermeldung = $"Fehler beim Speichern: {ex.Message}";
+            _fehlermeldung = $"Fehler beim Speichern: {ex.Message}";
         }
     }
 }

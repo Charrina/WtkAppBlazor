@@ -1,5 +1,4 @@
 using WtkApp.Models;
-using WtkApp.Models.Dto;
 using WtkApp.Services.Data;
 using WtkApp.Extensions;
 using Microsoft.EntityFrameworkCore;
@@ -52,7 +51,7 @@ public class VeranstaltungsDbService : IDisposable
     /// <param name="veranstaltung">Die Veranstaltung (Properties werden als Metadaten gespeichert)</param>
     /// <param name="teilnehmer">Liste der Teilnehmer (kann leer sein)</param>
     /// <returns>Pfad zur neuen Datenbank-Datei</returns>
-    public async Task<string> CreateVeranstaltungsDb(Veranstaltung veranstaltung, List<Teilnehmer> teilnehmer = null!)
+    public async Task<string> CreateVeranstaltungsDb(Veranstaltung veranstaltung, List<Teilnehmer>? teilnehmer = null)
     {
         teilnehmer ??= new List<Teilnehmer>();
 
