@@ -159,19 +159,5 @@ public class VeranstaltungsDbContext : DbContext
     {
         // Erstellt die Datenbank und Tabellen falls nicht vorhanden
         Database.EnsureCreated();
-
-        // Für bestehende DB-Dateien ohne Migration: Benutzer-Schema sicherstellen.
-        Database.ExecuteSqlRaw(@"
-CREATE TABLE IF NOT EXISTS Benutzer (
-    Id INTEGER NOT NULL CONSTRAINT PK_Benutzer PRIMARY KEY AUTOINCREMENT,
-    Benutzername TEXT NOT NULL,
-    Rolle INTEGER NOT NULL,
-    Key TEXT NOT NULL,
-    Optionen TEXT NULL
-);");
-
-        Database.ExecuteSqlRaw(@"
-CREATE UNIQUE INDEX IF NOT EXISTS IX_Benutzer_Benutzername
-ON Benutzer (Benutzername);");
     }
 }
