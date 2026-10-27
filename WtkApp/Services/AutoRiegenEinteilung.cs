@@ -11,7 +11,17 @@ public class AutoRiegenEinteilung
         _dbService = dbService;
     }
 
-    public async Task Riegeneinteilung(List<Teilnehmer> alleTeilnehmer)
+    public async Task Riegeneinteilung()
+    {
+        await using var repo = _dbService.OpenRepo();
+        var alleTeilnehmer = await repo.LoadTeilnehmerTracked();
+
+        TeilnehmerEinteilen(alleTeilnehmer);
+
+        await repo.SaveChangesAsync();
+    }
+
+    private static void TeilnehmerEinteilen(List<Teilnehmer> alleTeilnehmer)
     {
         // Group participants by competition ID
         var wettkampfGruppen = alleTeilnehmer
@@ -55,12 +65,6 @@ public class AutoRiegenEinteilung
                 }
                 riegeNummer++;
             }
-        }
-
-        // Persist team numbers (entities are not tracked by the context)
-        foreach (var teilnehmer in alleTeilnehmer)
-        {
-            await _dbService.UpdateTeilnehmerRiege(teilnehmer.PersonID, teilnehmer.Riege);
         }
     }
 

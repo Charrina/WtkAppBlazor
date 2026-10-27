@@ -333,7 +333,8 @@
 	{
 		try
 		{
-			await AutoRiegenEinteilungService.Riegeneinteilung(teilnehmer);
+			await AutoRiegenEinteilungService.Riegeneinteilung();
+			teilnehmer = VeranstaltungsDbService.LoadTeilnehmer();
 			SortTeilnehmer();
 			ClearSelection();
 			loadError = null;

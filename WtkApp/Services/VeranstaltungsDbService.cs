@@ -255,6 +255,15 @@ public class VeranstaltungsDbService : IDisposable
         await context.SaveChangesAsync();
     }
 
+    /// <summary>
+    /// Öffnet ein Repo mit eigenem DbContext (Unit of Work). Änderungen werden nur mit SaveChangesAsync gespeichert.
+    /// </summary>
+    public VeranstaltungsRepo OpenRepo()
+    {
+        EnsureVeranstaltungOpen();
+        return new VeranstaltungsRepo(CreateContext());
+    }
+
     public async Task UpdateTeilnehmer(Teilnehmer updatedTeilnehmer)
     {
         EnsureVeranstaltungOpen();
