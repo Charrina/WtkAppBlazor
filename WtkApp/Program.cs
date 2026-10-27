@@ -29,6 +29,7 @@ builder.Services.AddHttpContextAccessor();
 
 builder.Services.AddScoped<WtkApp.Models.Dto.WtkCreateState>();
 builder.Services.AddSingleton<WtkApp.Services.FileService>();
+builder.Services.AddSingleton<WtkApp.Services.Data.VeranstaltungsDefinitionJsonStore>();
 builder.Services.AddSingleton<WtkApp.Services.VeranstaltungsDbService>();
 builder.Services.AddSingleton<WtkApp.Services.TextVariablenService>();
 builder.Services.AddSingleton<WtkApp.Services.AutoRiegenEinteilung>();

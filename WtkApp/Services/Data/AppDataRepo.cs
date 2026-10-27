@@ -4,7 +4,7 @@ using Microsoft.EntityFrameworkCore;
 using WtkApp.Models;
 using WtkApp.Models.Dto;
 
-public class AppDataRepo
+public class AppDataRepo : IWettkampfDisziplinDaten
 {
     private readonly AppDataDbContext _context;
     private readonly VeranstaltungsService _veranstaltungsService;

@@ -21,6 +21,11 @@ public class FileService
     /// </summary>
     public string StdVeranstalungsPath => Path.Combine(AppDataPath, "Veranstaltungen");
 
+    /// <summary>
+    /// Gets the path to the directory where the Veranstaltungsdefinitionen (json files) are stored
+    /// </summary>
+    public string StdVeranstaltungsDefinitionenPath => Path.Combine(AppDataPath, "Veranstaltungsdefinitionen");
+
     public string SafeName(string name)
     {
         foreach (var c in Path.GetInvalidFileNameChars())

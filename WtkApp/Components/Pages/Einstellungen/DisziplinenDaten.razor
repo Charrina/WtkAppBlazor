@@ -2,7 +2,9 @@
 @rendermode InteractiveServer
 @layout MainLayout
 @using WtkApp.Models
-@inject WtkApp.Services.Data.AppDataRepo Repo
+@inject WtkApp.Services.Data.AppDataRepo AppDataRepo
+@inject WtkApp.Services.Data.VeranstaltungsDefinitionJsonStore JsonStore
+@inject WtkApp.Services.VeranstaltungsDbService VeranstaltungsDbService
 @inject ILogger<DisziplinenDaten> Logger
 
 <PageTitle>DisziplinenDaten</PageTitle>
@@ -98,6 +100,11 @@ else
 }
 
 @code {
+    /// <summary>
+    /// Aus dem Navigationsmenü (Veranstaltung geöffnet): Veranstaltungs-DB, aus dem Startmenü: JSON-Dateien
+    /// </summary>
+    private WtkApp.Services.Data.IWettkampfDisziplinDaten Repo =>
+        VeranstaltungsDbService.IsVeranstaltungOpen ? AppDataRepo : JsonStore;
     private List<Disziplin> disziplinen = [];
     private readonly Dictionary<int, DisziplinendatenForm> disziplinendaten = [];
     private readonly SemaphoreSlim speicherSperre = new(1, 1);

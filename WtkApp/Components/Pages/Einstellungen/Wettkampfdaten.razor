@@ -6,6 +6,8 @@
 @using System.Text.RegularExpressions
 @inject VeranstaltungsService VeranstaltungsService
 @inject WtkApp.Services.Data.AppDataRepo Repo
+@inject WtkApp.Services.Data.VeranstaltungsDefinitionJsonStore JsonStore
+@inject WtkApp.Services.VeranstaltungsDbService VeranstaltungsDbService
 @inject ILogger<Wettkampfdaten> Logger
 
 <PageTitle>Wettkampfdaten</PageTitle>
@@ -242,6 +244,13 @@ else if (AusgewaehlteDefinition is { } definition)
     private bool zeigtDisziplinenAuswahl;
     private string? disziplinenFehler;
 
+    /// <summary>
+    /// Aus dem Navigationsmenü (Veranstaltung geöffnet): Veranstaltungs-DB, aus dem Startmenü: JSON-Dateien
+    /// </summary>
+    private bool UseJsonStore => !VeranstaltungsDbService.IsVeranstaltungOpen;
+
+    private WtkApp.Services.Data.IWettkampfDisziplinDaten Daten => UseJsonStore ? JsonStore : Repo;
+
     private VeranstaltungsDefinition? AusgewaehlteDefinition =>
         veranstaltungsdefinitionen.FirstOrDefault(d => d.Id == ausgewaehlteDefinitionId);
 
@@ -261,12 +270,14 @@ else if (AusgewaehlteDefinition is { } definition)
 
         try
         {
-            veranstaltungsdefinitionen = await Repo.GetVeranstaltungsDefinitionenAsync();
+            veranstaltungsdefinitionen = UseJsonStore
+                ? await JsonStore.GetVeranstaltungsDefinitionenAsync()
+                : await Repo.GetVeranstaltungsDefinitionenAsync();
             foreach (var definition in veranstaltungsdefinitionen)
             {
                 gespeicherteDefinitionsnamen[definition.Id] = definition.Name;
             }
-            disziplinen = (await Repo.GetAllDisziplinenAsync())
+            disziplinen = (await Daten.GetAllDisziplinenAsync())
                 .ToDictionary(d => d.Id, d => d.Name);
 
             foreach (var wettkampf in veranstaltungsdefinitionen.SelectMany(d => d.Wettkaempfe))
@@ -339,7 +350,7 @@ else if (AusgewaehlteDefinition is { } definition)
             }
 
             speichert = true;
-            await Repo.UpdateWettkampfdatenAsync(wettkampf.Id, wettkampf.VeranstaltungsDefinitionId,
+            await Daten.UpdateWettkampfdatenAsync(wettkampf.Id, wettkampf.VeranstaltungsDefinitionId,
                 nummer, name, alter, männlich, weiblich);
             wettkampf.Wettkampfnummer = nummer;
             wettkampf.Wettkampfname = name;
@@ -374,7 +385,9 @@ else if (AusgewaehlteDefinition is { } definition)
             erstelltDefinitionWird = true;
             try
             {
-                var definition = await Repo.CreateVeranstaltungsDefinitionAsync("Neue Definition");
+                var definition = UseJsonStore
+                    ? await JsonStore.CreateVeranstaltungsDefinitionAsync("Neue Definition")
+                    : await Repo.CreateVeranstaltungsDefinitionAsync("Neue Definition");
                 veranstaltungsdefinitionen.Add(definition);
                 gespeicherteDefinitionsnamen[definition.Id] = definition.Name;
                 ausgewaehlteDefinitionId = definition.Id;
@@ -409,7 +422,7 @@ else if (AusgewaehlteDefinition is { } definition)
 
         try
         {
-            var wettkampf = await Repo.CreateWettkampfAsync(definition.Id);
+            var wettkampf = await Daten.CreateWettkampfAsync(definition.Id);
             definition.Wettkaempfe.Add(wettkampf);
             wettkampfdaten[wettkampf.Id] = new WettkampfdatenForm
             {
@@ -449,7 +462,7 @@ else if (AusgewaehlteDefinition is { } definition)
         await speicherSperre.WaitAsync();
         try
         {
-            var kopie = await Repo.DuplicateWettkampfAsync(vorlage.Id, definition.Id);
+            var kopie = await Daten.DuplicateWettkampfAsync(vorlage.Id, definition.Id);
             definition.Wettkaempfe.Add(kopie);
             wettkampfdaten[kopie.Id] = new WettkampfdatenForm
             {
@@ -495,7 +508,7 @@ else if (AusgewaehlteDefinition is { } definition)
         await speicherSperre.WaitAsync();
         try
         {
-            await Repo.DeleteWettkampfAsync(wettkampf.Id, definition.Id);
+            await Daten.DeleteWettkampfAsync(wettkampf.Id, definition.Id);
             definition.Wettkaempfe.Remove(wettkampf);
             wettkampfdaten.Remove(wettkampf.Id);
             aktiverWettkampfId = null;
@@ -533,7 +546,14 @@ else if (AusgewaehlteDefinition is { } definition)
 
         try
         {
-            await Repo.UpdateVeranstaltungsDefinitionNameAsync(definition.Id, neuerName);
+            if (UseJsonStore)
+            {
+                await JsonStore.UpdateVeranstaltungsDefinitionNameAsync(definition.Id, neuerName);
+            }
+            else
+            {
+                await Repo.UpdateVeranstaltungsDefinitionNameAsync(definition.Id, neuerName);
+            }
             definition.Name = neuerName;
             gespeicherteDefinitionsnamen[definition.Id] = neuerName;
             fehlermeldung = null;
@@ -643,7 +663,7 @@ else if (AusgewaehlteDefinition is { } definition)
         var gespeichert = false;
         try
         {
-            await Repo.UpdateWettkampfDisziplinenAsync(bearbeiteterWettkampf.Id,
+            await Daten.UpdateWettkampfDisziplinenAsync(bearbeiteterWettkampf.Id,
                 bearbeiteterWettkampf.VeranstaltungsDefinitionId, disziplinenEntwurf);
             bearbeiteterWettkampf.Disziplinen = [.. disziplinenEntwurf];
             gespeichert = true;
