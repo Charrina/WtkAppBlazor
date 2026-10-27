@@ -9,14 +9,48 @@ public class AppDataRepo
     private readonly AppDataDbContext _context;
     private readonly VeranstaltungsService _veranstaltungsService;
     private readonly IDbContextFactory<AppDataDbContext> _contextFactory;
+    private readonly VeranstaltungsDbService _veranstaltungsDbService;
 
     public AppDataRepo(AppDataDbContext context,
         VeranstaltungsService veranstaltungsService,
-        IDbContextFactory<AppDataDbContext> contextFactory)
+        IDbContextFactory<AppDataDbContext> contextFactory,
+        VeranstaltungsDbService veranstaltungsDbService)
     {
         _context = context;
         _veranstaltungsService = veranstaltungsService;
         _contextFactory = contextFactory;
+        _veranstaltungsDbService = veranstaltungsDbService;
+    }
+
+    /// <summary>
+    /// Erzeugt einen Context auf die aktuell geöffnete Veranstaltungs-DB (Wettkaempfe, Disziplinen)
+    /// </summary>
+    private VeranstaltungsDbContext CreateVeranstaltungsContext() => _veranstaltungsDbService.CreateContext();
+
+    /// <summary>
+    /// Befüllt die Wettkaempfe der Definitionen aus der aktuell geöffneten Veranstaltungs-DB
+    /// </summary>
+    private async Task FillWettkaempfeAsync(IEnumerable<VeranstaltungsDefinition> definitionen)
+    {
+        var liste = definitionen.ToList();
+        foreach (var definition in liste)
+        {
+            definition.Wettkaempfe = [];
+        }
+
+        if (!_veranstaltungsDbService.IsVeranstaltungOpen || liste.Count == 0)
+        {
+            return;
+        }
+
+        await using var vContext = CreateVeranstaltungsContext();
+        var wettkaempfe = await vContext.Wettkaempfe.AsNoTracking().ToListAsync();
+        foreach (var definition in liste)
+        {
+            definition.Wettkaempfe = wettkaempfe
+                .Where(w => w.VeranstaltungsDefinitionId == definition.Id)
+                .ToList();
+        }
     }
 
     public async Task SaveChangesAsync()
@@ -102,6 +136,10 @@ public class AppDataRepo
 
         int veranstaltungsDefinitionId = CompareAndUpdateVeranstaltungsDefinition(veranstaltung, wtkCreateState);
         veranstaltung.VeranstaltungsDefinitionId = veranstaltungsDefinitionId;
+        await _veranstaltungsDbService.SaveVeranstaltungMetadaten(new Dictionary<string, string>
+        {
+            { nameof(Veranstaltung.VeranstaltungsDefinitionId), veranstaltungsDefinitionId.ToString() }
+        });
 
         await _context.Veranstaltungen.AddAsync(veranstaltung);
         await _context.SaveChangesAsync();
@@ -146,58 +184,50 @@ public class AppDataRepo
 
     private int CompareAndUpdateVeranstaltungsDefinition(Veranstaltung veranstaltung, WtkCreateState wtkCreateState)
     {
-        var existingDefinition = _context.VeranstaltungsDefinitionen
+        var definition = _context.VeranstaltungsDefinitionen
             .FirstOrDefault(v => v.Id == veranstaltung.VeranstaltungsDefinitionId);
 
-        if (existingDefinition != null)
-        {
-            // Update existing definition with Wettkampf information
-            var importedWettkaempfe = MapWettkampfImport(wtkCreateState.WettkampfListe, veranstaltung.Veranstaltungstyp, false);
-            
-            // Update existing Wettkaempfe and add new ones
-            foreach (var importedWettkampf in importedWettkaempfe)
-            {
-                var existingWettkampf = existingDefinition.Wettkaempfe
-                    .FirstOrDefault(w => w.WettkampfID == importedWettkampf.WettkampfID);
-                
-                if (existingWettkampf != null)
-                {
-                    // Update existing Wettkampf properties
-                    existingWettkampf.Wettkampfnummer = importedWettkampf.Wettkampfnummer;
-                    existingWettkampf.Wettkampfname = importedWettkampf.Wettkampfname;
-                    existingWettkampf.Männlich = importedWettkampf.Männlich;
-                    existingWettkampf.Weiblich = importedWettkampf.Weiblich;
-                }
-                else
-                {
-                     // Fill Disziplinen for new Wettkampf
-                    importedWettkampf.Disziplinen = FillDisziplinen(veranstaltung.Veranstaltungstyp, importedWettkampf.Altersklasse,
-                                                                    importedWettkampf.Männlich, importedWettkampf.Weiblich);
-                    // Add new Wettkampf
-                    existingDefinition.Wettkaempfe.Add(importedWettkampf);
-                }
-            }
-            
-            _context.VeranstaltungsDefinitionen.Update(existingDefinition);
-            return existingDefinition.Id;
-        }
-        else
+        if (definition == null)
         {
             // Create new definition
-            var alleDisziplinen = DisziplinenBuilder.BuildAllDisziplinen(veranstaltung.Veranstaltungstyp);
-
-            var newDefinition = new VeranstaltungsDefinition
+            definition = new VeranstaltungsDefinition
             {
-                Wettkaempfe = MapWettkampfImport(wtkCreateState.WettkampfListe, veranstaltung.Veranstaltungstyp, true),
                 Name = veranstaltung.Veranstaltungstyp,
                 KnownNames = [veranstaltung.Veranstaltungstyp]
             };
-            _context.VeranstaltungsDefinitionen.Add(newDefinition);
-            var existingIds = _context.Disziplinen.Select(d => d.Id).ToHashSet();
-            _context.Disziplinen.AddRange(alleDisziplinen.Where(d => !existingIds.Contains(d.Id)));
+            _context.VeranstaltungsDefinitionen.Add(definition);
             _context.SaveChanges();
-            return newDefinition.Id;
         }
+
+        // Wettkaempfe und Disziplinen werden in der Veranstaltungs-DB gespeichert
+        using var vContext = CreateVeranstaltungsContext();
+
+        var importedWettkaempfe = MapWettkampfImport(wtkCreateState.WettkampfListe, veranstaltung.Veranstaltungstyp, true);
+        foreach (var importedWettkampf in importedWettkaempfe)
+        {
+            importedWettkampf.VeranstaltungsDefinitionId = definition.Id;
+            var existingWettkampf = vContext.Wettkaempfe
+                .FirstOrDefault(w => w.WettkampfID == importedWettkampf.WettkampfID);
+
+            if (existingWettkampf != null)
+            {
+                existingWettkampf.Wettkampfnummer = importedWettkampf.Wettkampfnummer;
+                existingWettkampf.Wettkampfname = importedWettkampf.Wettkampfname;
+                existingWettkampf.Männlich = importedWettkampf.Männlich;
+                existingWettkampf.Weiblich = importedWettkampf.Weiblich;
+            }
+            else
+            {
+                vContext.Wettkaempfe.Add(importedWettkampf);
+            }
+        }
+
+        var alleDisziplinen = DisziplinenBuilder.BuildAllDisziplinen(veranstaltung.Veranstaltungstyp);
+        var existingIds = vContext.Disziplinen.Select(d => d.Id).ToHashSet();
+        vContext.Disziplinen.AddRange(alleDisziplinen.Where(d => !existingIds.Contains(d.Id)));
+        vContext.SaveChanges();
+
+        return definition.Id;
     }
 
     private List<Wettkampf> MapWettkampfImport(List<WettkampfImport> wettkampfListe, string veranstaltungstyp, bool fillDisziplinen)
@@ -279,9 +309,11 @@ public class AppDataRepo
 
     public async Task<List<VeranstaltungsDefinition>> GetVeranstaltungsDefinitionenAsync()
     {
-        return await _context.VeranstaltungsDefinitionen
+        var definitionen = await _context.VeranstaltungsDefinitionen
             .AsNoTracking()
             .ToListAsync();
+        await FillWettkaempfeAsync(definitionen);
+        return definitionen;
     }
 
     public async Task<VeranstaltungsDefinition> CreateVeranstaltungsDefinitionAsync(string name)
@@ -318,15 +350,16 @@ public class AppDataRepo
             throw new InvalidOperationException("Die Veranstaltungsdefinition wurde nicht gefunden.");
         }
 
+        await using var vContext = CreateVeranstaltungsContext();
         var wettkampf = new Wettkampf { VeranstaltungsDefinitionId = definitionId };
-        await context.Wettkaempfe.AddAsync(wettkampf);
-        await context.SaveChangesAsync();
+        await vContext.Wettkaempfe.AddAsync(wettkampf);
+        await vContext.SaveChangesAsync();
         return wettkampf;
     }
 
     public async Task DeleteWettkampfAsync(int id, int definitionId)
     {
-        await using var context = await _contextFactory.CreateDbContextAsync();
+        await using var context = CreateVeranstaltungsContext();
         var wettkampf = await context.Wettkaempfe
             .FirstOrDefaultAsync(w => w.Id == id && w.VeranstaltungsDefinitionId == definitionId)
             ?? throw new InvalidOperationException("Der Wettkampf wurde nicht gefunden.");
@@ -337,7 +370,7 @@ public class AppDataRepo
 
     public async Task<Wettkampf> DuplicateWettkampfAsync(int id, int definitionId)
     {
-        await using var context = await _contextFactory.CreateDbContextAsync();
+        await using var context = CreateVeranstaltungsContext();
         var vorlage = await context.Wettkaempfe
             .AsNoTracking()
             .FirstOrDefaultAsync(w => w.Id == id && w.VeranstaltungsDefinitionId == definitionId)
@@ -362,7 +395,7 @@ public class AppDataRepo
     public async Task UpdateWettkampfdatenAsync(int id, int definitionId, string nummer, string name,
         Alter? altersklasse, bool männlich, bool weiblich)
     {
-        await using var context = await _contextFactory.CreateDbContextAsync();
+        await using var context = CreateVeranstaltungsContext();
         var wettkampf = await context.Wettkaempfe
             .FirstOrDefaultAsync(w => w.Id == id && w.VeranstaltungsDefinitionId == definitionId)
             ?? throw new InvalidOperationException("Der Wettkampf wurde nicht gefunden.");
@@ -378,7 +411,7 @@ public class AppDataRepo
 
     public async Task UpdateWettkampfDisziplinenAsync(int id, int definitionId, List<int> disziplinen)
     {
-        await using var context = await _contextFactory.CreateDbContextAsync();
+        await using var context = CreateVeranstaltungsContext();
         var wettkampf = await context.Wettkaempfe
             .FirstOrDefaultAsync(w => w.Id == id && w.VeranstaltungsDefinitionId == definitionId)
             ?? throw new InvalidOperationException("Der Wettkampf wurde nicht gefunden.");
@@ -412,14 +445,20 @@ public class AppDataRepo
 
     public async Task<List<Disziplin>> GetAllDisziplinenAsync()
     {
-        return await _context.Disziplinen
+        if (!_veranstaltungsDbService.IsVeranstaltungOpen)
+        {
+            return [];
+        }
+
+        await using var context = CreateVeranstaltungsContext();
+        return await context.Disziplinen
             .AsNoTracking()
             .ToListAsync();
     }
 
     public async Task UpdateDisziplinendatenAsync(int id, string? name, string? formel, string? info)
     {
-        await using var context = await _contextFactory.CreateDbContextAsync();
+        await using var context = CreateVeranstaltungsContext();
         var disziplin = await context.Disziplinen.FirstOrDefaultAsync(d => d.Id == id)
             ?? throw new InvalidOperationException("Die Disziplin wurde nicht gefunden.");
 
@@ -431,7 +470,7 @@ public class AppDataRepo
 
     public async Task<Disziplin> AddDisziplinAsync()
     {
-        await using var context = await _contextFactory.CreateDbContextAsync();
+        await using var context = CreateVeranstaltungsContext();
         var disziplin = new Disziplin { Name = "neue disziplin" };
         context.Disziplinen.Add(disziplin);
         await context.SaveChangesAsync();
@@ -440,7 +479,7 @@ public class AppDataRepo
 
     public async Task DeleteDisziplinAsync(int id)
     {
-        await using var context = await _contextFactory.CreateDbContextAsync();
+        await using var context = CreateVeranstaltungsContext();
         await using var transaction = await context.Database.BeginTransactionAsync();
         var disziplin = await context.Disziplinen.FirstOrDefaultAsync(d => d.Id == id)
             ?? throw new InvalidOperationException("Die Disziplin wurde nicht gefunden.");
@@ -458,12 +497,13 @@ public class AppDataRepo
 
     public async Task<List<Disziplin>> GetDisziplinenByIdsAsync(List<int> disziplinIds)
     {
-        if (disziplinIds == null || disziplinIds.Count == 0)
+        if (disziplinIds == null || disziplinIds.Count == 0 || !_veranstaltungsDbService.IsVeranstaltungOpen)
         {
             return [];
         }
 
-        return await _context.Disziplinen
+        await using var context = CreateVeranstaltungsContext();
+        return await context.Disziplinen
             .AsNoTracking()
             .Where(d => disziplinIds.Contains(d.Id))
             .ToListAsync();
@@ -501,7 +541,6 @@ public class AppDataRepo
         }
 
         var definition = await _context.VeranstaltungsDefinitionen
-            .Include(vd => vd.Wettkaempfe)
             .AsNoTracking()
             .FirstOrDefaultAsync(vd => vd.Id == veranstaltungsDefinitionId.Value);
 
@@ -509,6 +548,8 @@ public class AppDataRepo
         {
             throw new InvalidOperationException($"Veranstaltungsdefinition mit ID {veranstaltungsDefinitionId} nicht gefunden.");
         }
+
+        await FillWettkaempfeAsync([definition]);
 
         return definition;
     }

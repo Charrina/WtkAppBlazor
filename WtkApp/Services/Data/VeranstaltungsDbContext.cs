@@ -1,4 +1,7 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.ChangeTracking;
+using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
+using System.Text.Json;
 using WtkApp.Models;
 
 namespace WtkApp.Services.Data;
@@ -13,6 +16,8 @@ public class VeranstaltungsDbContext : DbContext
     public DbSet<Teilnehmer> Teilnehmer { get; set; }
     public DbSet<Ergebnis> Ergebnisse { get; set; }
     public DbSet<Benutzer> Benutzer { get; set; }
+    public DbSet<Wettkampf> Wettkaempfe { get; set; }
+    public DbSet<Disziplin> Disziplinen { get; set; }
 
     private readonly string _dbPath;
 
@@ -153,6 +158,36 @@ public class VeranstaltungsDbContext : DbContext
         modelBuilder.Entity<Benutzer>()
             .HasIndex(b => b.Benutzername)
             .IsUnique();
+
+        // Wettkaempfe-Tabelle
+        var disziplinenConverter = new ValueConverter<List<int>, string>(
+            v => JsonSerializer.Serialize(v ?? new List<int>(), (JsonSerializerOptions?)null),
+            v => JsonSerializer.Deserialize<List<int>>(v, (JsonSerializerOptions?)null) ?? new List<int>());
+
+        var disziplinenComparer = new ValueComparer<List<int>>(
+            (a, b) => (a ?? new List<int>()).SequenceEqual(b ?? new List<int>()),
+            c => c == null ? 0 : c.Aggregate(0, (hash, value) => HashCode.Combine(hash, value.GetHashCode())),
+            c => c == null ? new List<int>() : c.ToList());
+
+        var alterConverter = new ValueConverter<Alter?, string>(
+            v => v == null ? "" : v.GetString(),
+            v => new Alter(v ?? ""));
+
+        modelBuilder.Entity<Wettkampf>()
+            .HasKey(w => w.Id);
+
+        modelBuilder.Entity<Wettkampf>()
+            .Property(w => w.Disziplinen)
+            .HasConversion(disziplinenConverter)
+            .Metadata.SetValueComparer(disziplinenComparer);
+
+        modelBuilder.Entity<Wettkampf>()
+            .Property(w => w.Altersklasse)
+            .HasConversion(alterConverter);
+
+        // Disziplinen-Tabelle
+        modelBuilder.Entity<Disziplin>()
+            .HasKey(d => d.Id);
     }
 
     public void Initialize()

@@ -10,10 +10,8 @@ namespace WtkApp.Services.Data;
 public class AppDataDbContext : DbContext
 {
     public DbSet<Veranstaltung> Veranstaltungen { get; set; }
-    public DbSet<Wettkampf> Wettkaempfe { get; set; }
     public DbSet<Verein> Vereine { get; set; }
     public DbSet<VeranstaltungsDefinition> VeranstaltungsDefinitionen { get; set; }
-    public DbSet<Disziplin> Disziplinen { get; set; }
     public DbSet<UrkundenTemplate> UrkundenTemplates { get; set; }
     public DbSet<MetaData> Metadaten { get; set; }
 
@@ -23,9 +21,6 @@ public class AppDataDbContext : DbContext
     {
         modelBuilder.Entity<Veranstaltung>()
             .HasKey(v => v.Id);
-
-        modelBuilder.Entity<Wettkampf>()
-            .HasKey(w => w.Id);
 
         modelBuilder.Entity<Verein>()
             .HasKey(v => v.VereinsID);
@@ -39,14 +34,6 @@ public class AppDataDbContext : DbContext
             c => c == null ? 0 : c.Aggregate(0, (hash, value) => HashCode.Combine(hash, value.GetHashCode())),
             c => c == null ? new List<string>() : c.ToList());
 
-        var disziplinenConverter = new ValueConverter<List<int>, string>(
-            v => JsonSerializer.Serialize(v ?? new List<int>(), (JsonSerializerOptions?)null),
-            v => JsonSerializer.Deserialize<List<int>>(v, (JsonSerializerOptions?)null) ?? new List<int>());
-
-        var disziplinenComparer = new ValueComparer<List<int>>(
-            (a, b) => (a ?? new List<int>()).SequenceEqual(b ?? new List<int>()),
-            c => c == null ? 0 : c.Aggregate(0, (hash, value) => HashCode.Combine(hash, value.GetHashCode())),
-            c => c == null ? new List<int>() : c.ToList());
 
         modelBuilder.Entity<VeranstaltungsDefinition>()
             .HasKey(v => v.Id);
@@ -57,17 +44,7 @@ public class AppDataDbContext : DbContext
             .Metadata.SetValueComparer(knownNamesComparer);
 
         modelBuilder.Entity<VeranstaltungsDefinition>()
-            .HasMany(v => v.Wettkaempfe)
-            .WithOne()
-            .HasForeignKey(w => w.VeranstaltungsDefinitionId)
-            .OnDelete(DeleteBehavior.Cascade);
-
-        modelBuilder.Entity<VeranstaltungsDefinition>()
-            .Navigation(v => v.Wettkaempfe)
-            .AutoInclude();
-
-        modelBuilder.Entity<Disziplin>()
-            .HasKey(d => d.Id);
+            .Ignore(v => v.Wettkaempfe);
 
         modelBuilder.Entity<UrkundenTemplate>()
             .HasKey(t => t.Id);
@@ -99,22 +76,6 @@ public class AppDataDbContext : DbContext
                 (a, b) => (a ?? new List<UrkundenTemplateField>()).SequenceEqual(b ?? new List<UrkundenTemplateField>()),
                 c => c == null ? 0 : c.Aggregate(0, (hash, value) => HashCode.Combine(hash, value.GetHashCode())),
                 c => c == null ? new List<UrkundenTemplateField>() : c.ToList()));
-
-        modelBuilder.Entity<Wettkampf>()
-            .HasKey(w => w.Id);
-
-        modelBuilder.Entity<Wettkampf>()
-            .Property(w => w.Disziplinen)
-            .HasConversion(disziplinenConverter)
-            .Metadata.SetValueComparer(disziplinenComparer);
-
-        var alterConverter = new ValueConverter<Alter?, string>(
-            v => v == null ? "" : v.GetString(),
-            v => new Alter(v ?? ""));
-
-        modelBuilder.Entity<Wettkampf>()
-            .Property(w => w.Altersklasse)
-            .HasConversion(alterConverter);
     }
 
     public void Initialize()

@@ -57,8 +57,11 @@ public class AutoRiegenEinteilung
             }
         }
 
-        // Save changes to the repository
-        await _dbService.SaveChangesAsync();
+        // Persist team numbers (entities are not tracked by the context)
+        foreach (var teilnehmer in alleTeilnehmer)
+        {
+            await _dbService.UpdateTeilnehmerRiege(teilnehmer.PersonID, teilnehmer.Riege);
+        }
     }
 
     /// <summary>

@@ -537,7 +537,7 @@ public class VeranstaltungsDbService : IDisposable
         }
     }
 
-    private VeranstaltungsDbContext CreateContext()
+    internal VeranstaltungsDbContext CreateContext()
     {
         if (string.IsNullOrWhiteSpace(_currentDbPath))
         {
