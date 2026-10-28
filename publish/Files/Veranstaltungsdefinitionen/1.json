@@ -1,0 +1,129 @@
+{
+  "Name": "Ger\u00E4tturnen m\u00E4nnlich",
+  "Wettkaempfe": [
+    {
+      "Id": 1,
+      "VeranstaltungsDefinitionId": 1,
+      "Wettkampfnummer": "WK 01",
+      "Wettkampfname": "Ger\u00E4tturnen M\u00E4nner",
+      "WettkampfID": "",
+      "Disziplinen": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6
+      ],
+      "M\u00E4nnlich": true,
+      "Weiblich": false,
+      "Altersklasse": "18-99"
+    },
+    {
+      "Id": 2,
+      "VeranstaltungsDefinitionId": 1,
+      "Wettkampfnummer": "WK 02",
+      "Wettkampfname": "Ger\u00E4tturnen m\u00E4nnlich 16/17",
+      "WettkampfID": "",
+      "Disziplinen": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6
+      ],
+      "M\u00E4nnlich": true,
+      "Weiblich": false,
+      "Altersklasse": "16-17"
+    },
+    {
+      "Id": 3,
+      "VeranstaltungsDefinitionId": 1,
+      "Wettkampfnummer": "WK 03",
+      "Wettkampfname": "Ger\u00E4tturnen m\u00E4nnlich 14/15",
+      "WettkampfID": "",
+      "Disziplinen": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6
+      ],
+      "M\u00E4nnlich": true,
+      "Weiblich": false,
+      "Altersklasse": "14-15"
+    },
+    {
+      "Id": 4,
+      "VeranstaltungsDefinitionId": 1,
+      "Wettkampfnummer": "WK 04",
+      "Wettkampfname": "Ger\u00E4tturnen m\u00E4nnlich 12/13",
+      "WettkampfID": "",
+      "Disziplinen": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6
+      ],
+      "M\u00E4nnlich": true,
+      "Weiblich": false,
+      "Altersklasse": "12-13"
+    },
+    {
+      "Id": 5,
+      "VeranstaltungsDefinitionId": 1,
+      "Wettkampfnummer": "WK 05",
+      "Wettkampfname": "Ger\u00E4tturnen m\u00E4nnlich 10/11",
+      "WettkampfID": "",
+      "Disziplinen": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6
+      ],
+      "M\u00E4nnlich": true,
+      "Weiblich": false,
+      "Altersklasse": "10-11"
+    },
+    {
+      "Id": 6,
+      "VeranstaltungsDefinitionId": 1,
+      "Wettkampfnummer": "WK 06",
+      "Wettkampfname": "Ger\u00E4tturnen m\u00E4nnlich 8/9",
+      "WettkampfID": "",
+      "Disziplinen": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6
+      ],
+      "M\u00E4nnlich": true,
+      "Weiblich": false,
+      "Altersklasse": "8-9"
+    },
+    {
+      "Id": 7,
+      "VeranstaltungsDefinitionId": 1,
+      "Wettkampfnummer": "WK 07",
+      "Wettkampfname": "Ger\u00E4tturnen m\u00E4nnlich 7 und j\u00FCnger",
+      "WettkampfID": "",
+      "Disziplinen": [
+        1,
+        4,
+        5,
+        6
+      ],
+      "M\u00E4nnlich": true,
+      "Weiblich": false,
+      "Altersklasse": "0-7"
+    }
+  ]
+}

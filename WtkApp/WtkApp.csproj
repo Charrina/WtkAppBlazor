@@ -14,4 +14,18 @@
     <PackageReference Include="Net.Codecrete.QrCodeGenerator" Version="3.2.1" />
     <PackageReference Include="QuestPDF" Version="2026.9.1" />
   </ItemGroup>
+
+  <!-- Debug: fehlende Dateien aus publish/Files in FileService.AppDataPath kopieren (bestehende werden nicht überschrieben) -->
+  <Target Name="CopyAppDataFiles" AfterTargets="Build" Condition="'$(Configuration)' == 'Debug'">
+    <PropertyGroup>
+      <WtkAppDataPath Condition="'$(OS)' == 'Windows_NT'">$(APPDATA)\WtkApp</WtkAppDataPath>
+      <WtkAppDataPath Condition="'$(OS)' != 'Windows_NT'">$(HOME)/.config/WtkApp</WtkAppDataPath>
+      <WtkFilesSource>$(MSBuildProjectDirectory)\..\publish\Files\</WtkFilesSource>
+    </PropertyGroup>
+    <ItemGroup>
+      <WtkAppDataFile Include="$(WtkFilesSource)**\*.*" />
+      <WtkAppDataFileMissing Include="@(WtkAppDataFile)" Condition="!Exists('$(WtkAppDataPath)\%(RecursiveDir)%(Filename)%(Extension)')" />
+    </ItemGroup>
+    <Copy SourceFiles="@(WtkAppDataFileMissing)" DestinationFiles="@(WtkAppDataFileMissing->'$(WtkAppDataPath)\%(RecursiveDir)%(Filename)%(Extension)')" />
+  </Target>
 </Project>

@@ -1,0 +1,44 @@
+[
+  {
+    "Id": 1,
+    "Name": "Boden",
+    "Formel": null,
+    "Format": "00.00",
+    "Info": null
+  },
+  {
+    "Id": 2,
+    "Name": "Pauschenpferd",
+    "Formel": null,
+    "Format": "00.00",
+    "Info": null
+  },
+  {
+    "Id": 3,
+    "Name": "Ringe",
+    "Formel": null,
+    "Format": "00.00",
+    "Info": null
+  },
+  {
+    "Id": 4,
+    "Name": "Sprung",
+    "Formel": null,
+    "Format": "00.00",
+    "Info": null
+  },
+  {
+    "Id": 5,
+    "Name": "Barren",
+    "Formel": null,
+    "Format": "00.00",
+    "Info": null
+  },
+  {
+    "Id": 6,
+    "Name": "Reck",
+    "Formel": null,
+    "Format": "00.00",
+    "Info": null
+  }
+]
