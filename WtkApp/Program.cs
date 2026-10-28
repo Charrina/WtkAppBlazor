@@ -37,6 +37,7 @@ builder.Services.AddSingleton<WtkApp.Services.ReachabilityService>();
 
 var fileService = new FileService();
 Directory.CreateDirectory(fileService.AppDataPath);
+fileService.CopyDefaultFiles();
 var dbPath = fileService.AppDbPath;
 builder.Services.AddDbContext<WtkApp.Services.Data.AppDataDbContext>(options =>
     options.UseSqlite($"Data Source={dbPath}"),
