@@ -535,6 +535,23 @@ public class VeranstaltungsDbService : IDisposable
     }
 
     /// <summary>
+    /// Übernimmt Wettkaempfe und Disziplinen (z. B. aus dem JSON-Store) in die aktuelle Veranstaltungs-DB
+    /// </summary>
+    public async Task SaveWettkaempfeUndDisziplinenAsync(List<Wettkampf> wettkaempfe, List<Disziplin> disziplinen)
+    {
+        EnsureVeranstaltungOpen();
+
+        await using var context = CreateContext();
+        var existingDisziplinIds = context.Disziplinen.Select(d => d.Id).ToHashSet();
+        context.Disziplinen.AddRange(disziplinen.Where(d => !existingDisziplinIds.Contains(d.Id)));
+
+        var existingWettkampfIds = context.Wettkaempfe.Select(w => w.Id).ToHashSet();
+        context.Wettkaempfe.AddRange(wettkaempfe.Where(w => !existingWettkampfIds.Contains(w.Id)));
+
+        await context.SaveChangesAsync();
+    }
+
+    /// <summary>
     /// Überprüft, ob eine Veranstaltung geöffnet ist, wirft eine Exception, wenn nicht
     /// </summary>
     private void EnsureVeranstaltungOpen()

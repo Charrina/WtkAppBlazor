@@ -79,10 +79,13 @@ namespace WtkApp.Models
 
         internal string GetString()
         {
-            if (MinValue is null)
-                MinValue = MinAge;
-            if (MaxValue is null)
-                MaxValue = MaxAge;
+            MinValue ??= MinAge;
+            MaxValue ??= MaxAge;
+            if (MinValue <= MinAge)
+                return $"-{MaxValue}";
+            if (MaxValue >= MaxAge)
+                return $"{MinValue}+";
+            
             return $"{MinValue}-{MaxValue}";
         }
     }

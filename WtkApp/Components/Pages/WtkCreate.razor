@@ -9,6 +9,7 @@
 @inject NavigationManager Navigation
 @inject Services.Data.AppDataRepo Repo
 @inject VeranstaltungsDbService VeranstaltungsDbService
+@inject Services.Data.VeranstaltungsDefinitionJsonStore JsonStore
 
 <PageTitle>Wettkampf Infos</PageTitle>
 
@@ -75,7 +76,9 @@
 
     protected override async Task OnInitializedAsync()
     {
-        var bekannteVeranstaltungsDefinitionen = await Repo.GetVeranstaltungsDefinitionenAsync();
+        var bekannteVeranstaltungsDefinitionen = HasImportedGymnetData
+            ? await Repo.GetVeranstaltungsDefinitionenAsync()
+            : await JsonStore.GetVeranstaltungsDefinitionenAsync();
 
         foreach (var def in bekannteVeranstaltungsDefinitionen)
         {
@@ -163,6 +166,15 @@
             
             // Speichere den DB-Pfad im State
             neueVeranstaltung.VeranstaltungsDbPath = dbPath;
+
+            if (!HasImportedGymnetData)
+            {
+                // Wettkaempfe und Disziplinen aus dem JSON-Store; das Repo übernimmt sie in die Veranstaltungs-DB
+                WkCreateState.Wettkaempfe = neueVeranstaltung.VeranstaltungsDefinitionId > 0
+                    ? await JsonStore.GetWettkaempfeAsync(neueVeranstaltung.VeranstaltungsDefinitionId)
+                    : [];
+                WkCreateState.Disziplinen = await JsonStore.GetAllDisziplinenAsync();
+            }
 
             var veranstaltungsId = await Repo.AddVeranstaltungAsync(neueVeranstaltung, WkCreateState);
 

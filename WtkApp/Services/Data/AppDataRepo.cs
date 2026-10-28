@@ -134,12 +134,21 @@ public class AppDataRepo : IWettkampfDisziplinDaten
         // Vergleiche und aktualisiere Vereine
         CompareAndUpdateVereine(wtkCreateState);
 
-        int veranstaltungsDefinitionId = CompareAndUpdateVeranstaltungsDefinition(veranstaltung, wtkCreateState);
-        veranstaltung.VeranstaltungsDefinitionId = veranstaltungsDefinitionId;
-        await _veranstaltungsDbService.SaveVeranstaltungMetadaten(new Dictionary<string, string>
+        if (wtkCreateState.Wettkaempfe != null || wtkCreateState.Disziplinen != null)
         {
-            { nameof(Veranstaltung.VeranstaltungsDefinitionId), veranstaltungsDefinitionId.ToString() }
-        });
+            // Fertige Wettkaempfe/Disziplinen (z. B. aus dem JSON-Store) direkt übernehmen
+            await _veranstaltungsDbService.SaveWettkaempfeUndDisziplinenAsync(
+                wtkCreateState.Wettkaempfe ?? [], wtkCreateState.Disziplinen ?? []);
+        }
+        else
+        {
+            int veranstaltungsDefinitionId = CompareAndUpdateVeranstaltungsDefinition(veranstaltung, wtkCreateState);
+            veranstaltung.VeranstaltungsDefinitionId = veranstaltungsDefinitionId;
+            await _veranstaltungsDbService.SaveVeranstaltungMetadaten(new Dictionary<string, string>
+            {
+                { nameof(Veranstaltung.VeranstaltungsDefinitionId), veranstaltungsDefinitionId.ToString() }
+            });
+        }
 
         await _context.Veranstaltungen.AddAsync(veranstaltung);
         await _context.SaveChangesAsync();
