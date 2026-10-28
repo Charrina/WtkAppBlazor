@@ -1,101 +1,98 @@
-# WtkBlazorApp
+﻿<div align="center">
 
-## Linux-Pakete erstellen
+# 🤸 WtkBlazorApp
 
-Im Verzeichnis `publish/Linux` liegen `publish.bash` und `publish.ps1`.
-Beide Skripte veroeffentlichen die App als selbststaendige Linux-x64-Version
-und legen ein Debian-Paket (`.deb`), ein RPM-Paket (`.rpm`) sowie ein
-portables Archiv (`.tar.gz`) unter `publish/Linux/output` ab. Die
-Versionsnummer stammt aus der MSBuild-Eigenschaft `Version` in
-[`WtkApp/WtkApp.csproj`](WtkApp/WtkApp.csproj):
+**Wettkampfverwaltung für Turnveranstaltungen – vom Teilnehmer bis zur Urkunde.**
 
-```xml
-<Version>1.0.0</Version>
-```
+![.NET](https://img.shields.io/badge/.NET-10-512BD4?logo=dotnet&logoColor=white)
+![Blazor](https://img.shields.io/badge/Blazor-Server-512BD4?logo=blazor&logoColor=white)
+![SQLite](https://img.shields.io/badge/SQLite-003B57?logo=sqlite&logoColor=white)
+![Plattform](https://img.shields.io/badge/Plattform-Windows%20%7C%20Linux-informational)
+![Lizenz](https://img.shields.io/badge/Lizenz-AGPL--3.0-blue)
 
-Beide Skripte lesen die ausgewertete Projektversion mit `dotnet msbuild`
-fuer Release und Linux x64. Sie wird fuer Paketmetadaten, Dateinamen und
-das Archivverzeichnis verwendet. `WTKAPP_VERSION` wird nicht mehr ausgewertet.
+<!-- Hero-Screenshot / GIF -->
+![WtkBlazorApp Übersicht](_files/readme_resources/hero.gif)
 
-Unter Linux oder WSL mit installiertem .NET 10 SDK, `dpkg-deb`, `rpmbuild`
-und `tar`:
+</div>
+
+---
+
+## ✨ Was ist WtkBlazorApp?
+
+WtkBlazorApp ist eine Web-Anwendung zur Organisation und Durchführung von
+Turnwettkämpfen. Veranstaltungen anlegen, Teilnehmer und Vereine erfassen,
+Riegen einteilen, Ergebnisse live eintragen und am Ende Listen und Urkunden
+drucken – alles in einer App, die lokal läuft und im Netzwerk von mehreren
+Geräten (z. B. Kampfrichter-Tablets) gleichzeitig genutzt werden kann.
+
+## 🚀 Funktionen
+
+| | Funktion | Beschreibung |
+|---|---|---|
+| 📅 | **Veranstaltungen** | Veranstaltungen anlegen (auch per GymNet-Import) und Stammdaten pflegen |
+| 🏆 | **Wettkämpfe & Disziplinen** | Wettkämpfe, Altersklassen, Disziplinen, etc. konfigurieren |
+| 👥 | **Teilnehmer & Vereine** | Teilnehmer- und Vereinsverwaltung mit Excel-Import |
+| 🔄 | **Riegen & Riegenlauf** | Riegen einteilen und den Durchlauf über Gerätekreise planen |
+| ✍️ | **Ergebniserfassung** | Wertungen direkt an den Geräten erfassen – parallel auf mehreren Geräten |
+| 📊 | **Live-Dashboard** | Aktuelle Ergebnisse anzeigen |
+| 🖨️ | **Listen & Urkunden** | Ergebnislisten als PDF und Urkunden mit eigenem Design-Editor |
+| 🔐 | **Benutzerverwaltung** | Benutzer einladen (inkl. QR-Code) und Rechte verwalten |
+
+## 📸 Screenshots
+
+### Veranstaltung anlegen
+![Veranstaltung anlegen](_files/readme_resources/veranstaltung-anlegen.png)
+
+### Teilnehmer erfassen
+![Teilnehmer](_files/readme_resources/teilnehmer.png)
+
+### Riegeneinteilung & Riegenlauf
+![Riegen](_files/readme_resources/riegen.png)
+
+### Ergebniserfassung
+![Ergebnisse](_files/readme_resources/ergebnisse.gif)
+
+### Live-Dashboard
+![Dashboard](_files/readme_resources/dashboard.png)
+
+### Urkunden-Designer
+![Urkunden](_files/readme_resources/urkunden.gif)
+
+## 📦 Installation
+
+### Windows
+Den aktuellen Installer (`Setup.exe`) von der
+[Releases-Seite](../../releases) herunterladen und ausführen.
+Nach dem Start öffnet sich die App automatisch im Browser.
+
+### Linux
+Pakete für Debian/Ubuntu (`.deb`), Fedora/RHEL/openSUSE (`.rpm`) sowie ein
+portables Archiv (`.tar.gz`) stehen auf der [Releases-Seite](../../releases) bereit.
 
 ```bash
-bash publish/Linux/publish.bash
+sudo apt install ./wtkapp_<version>_amd64.deb
 ```
 
-Auf Ubuntu oder Debian kann der RPM-Builder mit `sudo apt install rpm`
-installiert werden. Das erstellte `.rpm` ist fuer x86_64-Systeme wie Fedora,
-RHEL und openSUSE bestimmt.
+Nach der Installation findet sich der Starter im Anwendungsmenü.
 
-Unter Windows mit .NET 10 SDK und installiertem WSL samt Linux-Distribution,
-in der `dpkg-deb`, `rpmbuild` und `tar` installiert sind:
+### Zugriff im Netzwerk
+Die App läuft auf Port 80 und ist unter `http://localhost` bzw. über die
+IP-Adresse des Rechners von anderen Geräten im Netzwerk erreichbar
+(Firewall-Freigabe für TCP-Port 80 vorausgesetzt).
 
-```powershell
-.\publish\Linux\publish.ps1
-```
+## 🛠️ Technik
 
-Das PowerShell-Skript verwendet die Standarddistribution von WSL und prueft
-die Paketwerkzeuge vor dem Publish. Fehlt dort `rpmbuild`, unter Ubuntu/Debian
-einmalig aus PowerShell ausfuehren:
+- [ASP.NET Core Blazor](https://learn.microsoft.com/aspnet/core/blazor) (.NET 10)
+- [Entity Framework Core](https://learn.microsoft.com/ef/core/) mit SQLite
+- [QuestPDF](https://www.questpdf.com/) für PDF-Erzeugung
+- [ClosedXML](https://github.com/ClosedXML/ClosedXML) für Excel-Import/-Export
+- [Bootstrap](https://getbootstrap.com/) für das UI
 
-```powershell
-wsl --exec sudo apt update
-wsl --exec sudo apt install rpm
-```
+## 👩‍💻 Für Entwickler
 
-Der RPM-Bau verwendet eine temporaere RPM-Datenbank und benoetigt keine
-Root-Rechte. Da bereits veroeffentlichte .NET-Binaerdateien verpackt werden,
-wird kein separates RPM-Debug-Paket erzeugt.
+Build-, Packaging- und Debug-Informationen (Linux-Pakete, Testseiten,
+Simulationen usw.) befinden sich in der **[Entwickler-Dokumentation](DEV_README.md)**.
 
-Das Debian- und RPM-Paket installiert einen Starter im Anwendungsmenue. Beim
-Start wird die App gestartet und der Browser auf `http://localhost` geoeffnet.
-Beide Pakete setzen fuer den App-Prozess die Linux-Berechtigung zum Binden an
-Port 80. Die App ist damit auch fuer andere Rechner im Netzwerk erreichbar,
-sofern die Firewall TCP-Port 80 freigibt. Das portable Archiv enthaelt die
-App-Dateien; zum Start muss der Benutzer auf Linux selbst die Berechtigung
-zum Binden an Port 80 einrichten.
+## 📄 Lizenz
 
-## Veranstaltungsdaten
-
-Unter `/einstellungen/veranstaltungsdaten` werden bei geoeffneter Veranstaltung
-die Stammdaten angezeigt und beim Verlassen eines Feldes gespeichert.
-
-## Wettkampfdaten
-
-Unter `/einstellungen/wettkampfdaten` werden bei geoeffneter Veranstaltung
-die Wettkaempfe ihrer Veranstaltungsdefinition als Tabelle angezeigt.
-Ohne geoeffnete Veranstaltung kann im Kopfbereich eine Veranstaltungsdefinition
-ausgewaehlt werden, um deren Wettkaempfe einzusehen.
-Wettkampfnummer, Wettkampfname, Altersklasse und Geschlecht sind direkt in der
-Tabelle bearbeitbar und werden beim Verlassen eines Feldes gespeichert.
-Die Aenderungen gelten fuer alle Veranstaltungen mit derselben Definition.
-Altersklassen koennen leer bleiben oder als Alter (z. B. `8`) bzw. Bereich
-(z. B. `12-13`) zwischen 0 und 99 angegeben werden. Ungueltige Eingaben und
-Speicherfehler werden an der jeweiligen Zeile angezeigt.
-
-## Kampfrichtertest
-
-Unter `/debug/kampfrichtertest` startet **Start** die Simulation und **Stopp**
-beendet sie. Beim Verlassen der Testseite wird die Simulation ebenfalls beendet.
-Auf der Debug-Seite (`/debug`) loescht **Clear** nach einer Bestaetigung alle Ergebnisse der aktuell
-geoeffneten Veranstaltung, nicht nur die von der Simulation erzeugten Werte.
-Teilnehmer und Veranstaltungsdaten bleiben erhalten. Ohne geoeffnete Veranstaltung
-ist **Clear** deaktiviert.
-
-## Riegendurchlauf
-
-Unter `/debug/riegendurchlauf` wird der gespeicherte Riegenlauf geladen.
-Je Geraetekreis wird genau ein Kampfgericht pro Geraet angezeigt, unabhaengig
-von der Riegenanzahl. Dasselbe Geraet in unterschiedlichen Geraetekreisen hat
-jeweils ein eigenes Kampfgericht. Pausenstationen werden nicht bewertet.
-Start laedt den gespeicherten Plan und die Teilnehmer neu und beginnt immer bei
-Durchgang 1. Die Kampfgerichte bewerten parallel ihre zugeordneten Riegen,
-deren Teilnehmer jeweils nacheinander in Startnummernreihenfolge.
-Pro Teilnehmer dauert die Bewertung zufaellig 10 bis 30 Sekunden. Anschliessend
-wird ein Zufallswert zwischen 0 und 20 gespeichert; bestehende Werte werden
-ueberschrieben. Erst wenn alle Kampfgerichte aller Geraetekreise fertig sind,
-beginnt der naechste Durchgang. Nach dem letzten Durchgang endet der Lauf.
-Die Tabelle zeigt Riege, aktuellen Teilnehmer und Status.
-Stopp und das Verlassen der Seite beenden den Lauf; bereits gespeicherte Werte
-bleiben erhalten. Ein erneuter Start beginnt wieder bei Durchgang 1.
+Dieses Projekt steht unter der [GNU Affero General Public License v3.0](LICENSE).
