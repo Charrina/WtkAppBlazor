@@ -326,9 +326,9 @@ else if (AusgewaehlteDefinition is { } definition)
             var alterText = daten.Altersklasse.Trim();
             if (alterText.Length > 0)
             {
-                if (!Regex.IsMatch(alterText, @"^[0-9]{1,2}(?:\s*[-/\\,]\s*[0-9]{1,2})?$"))
+                if (!Regex.IsMatch(alterText, @"^(?:[0-9]{1,2}(?:\s*[-/\\,]\s*[0-9]{1,2})?|[0-9]{1,2}\s*\+|-\s*[0-9]{1,2})$"))
                 {
-                    speicherFehler = "Bitte ein Alter von 0 bis 99 oder einen Bereich wie 12-13 eingeben.";
+                    speicherFehler = "Bitte ein Alter von 0 bis 99, einen Bereich wie 12-13, 18+ oder -10 eingeben.";
                     return;
                 }
 

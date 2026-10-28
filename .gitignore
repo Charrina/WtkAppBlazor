@@ -201,3 +201,6 @@ __pycache__/
 # Windows thumbnail cache files
 Thumbs.db
 WtkApp/wwwroot/pdf/*.pdf
+
+# JetBrains Rider
+.idea/

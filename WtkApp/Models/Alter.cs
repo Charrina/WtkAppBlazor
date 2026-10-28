@@ -38,6 +38,22 @@ namespace WtkApp.Models
 
             input = input.Trim();
 
+            // Handle open upper range (e.g., "18+")
+            if (input.EndsWith('+') && int.TryParse(input[..^1].Trim(), out int min))
+            {
+                MinValue = Math.Max(min, MinAge);
+                MaxValue = MaxAge;
+                return;
+            }
+
+            // Handle open lower range (e.g., "-10")
+            if (input.StartsWith('-') && int.TryParse(input[1..].Trim(), out int max))
+            {
+                MinValue = MinAge;
+                MaxValue = Math.Min(max, MaxAge);
+                return;
+            }
+
             // Handle range format (e.g., "14-17")
             if (input.IndexOfAny(separator) >= 0)
             {
