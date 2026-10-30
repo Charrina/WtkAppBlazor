@@ -7,8 +7,17 @@
 @inject WtkApp.Services.Data.AppDataDbContext Db
 @inject WtkApp.Services.VeranstaltungsService VeranstaltungsService
 @inject NavigationManager Navigation
+@inject WtkApp.Services.UpdateCheckService UpdateCheck
 
 <PageTitle>Home</PageTitle>
+
+@if (UpdateCheck.NeuereVersionVerfuegbar)
+{
+	<div class="alert alert-warning d-flex justify-content-between align-items-center" role="status">
+		<div>Neuere Version erhältlich (@UpdateCheck.NeuesteVersion)</div>
+		<a class="btn btn-sm btn-warning text-nowrap" href="@UpdateCheck.DownloadUrl" target="_blank" rel="noopener noreferrer">Update</a>
+	</div>
+}
 
 @if (VeranstaltungsService.CurrentVeranstaltung is not null)
 {

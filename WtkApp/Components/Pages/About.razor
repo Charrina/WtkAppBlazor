@@ -1,27 +1,53 @@
 @page "/about"
+@rendermode InteractiveServer
 @layout LimitedNavMainLayout
 @using System.Reflection
 @using Microsoft.AspNetCore.Components.Authorization
 @inject WtkApp.Services.FileService FileService
 @inject WtkApp.Services.VeranstaltungsService VeranstaltungsService
+@inject NavigationManager Navigation
+@inject WtkApp.Services.UpdateCheckService UpdateCheck
 @attribute [AllowAnonymous]
 
 <PageTitle>About</PageTitle>
 
 <h1>About</h1>
 
-<h2>1. Infos zur App</h2>
+@if (_fehler is not null)
+{
+	<div class="alert alert-danger">@_fehler</div>
+}
+
+<h2>Infos zur App</h2>
 <dl class="row">
 	<dt class="col-sm-3">Version</dt>
-	<dd class="col-sm-9">@AppVersion</dd>
+	<dd class="col-sm-9">
+		@AppVersion
+		@if (UpdateCheck.NeuereVersionVerfuegbar)
+		{
+			<a class="btn btn-sm btn-warning ms-2" href="@UpdateCheck.DownloadUrl" target="_blank" rel="noopener noreferrer">Update (@UpdateCheck.NeuesteVersion)</a>
+		}
+	</dd>
+
+	<dt class="col-sm-3">Projekt</dt>
+	<dd class="col-sm-9">
+		<a href="https://codeberg.org/Charrina/WtkBlazorApp" target="_blank" rel="noopener noreferrer">https://codeberg.org/Charrina/WtkBlazorApp</a>
+		<a class="btn btn-sm btn-outline-primary ms-2" href="https://codeberg.org/Charrina/WtkBlazorApp/src/branch/main/_files/help" target="_blank" rel="noopener noreferrer">Help</a>
+	</dd>
 
 	<AuthorizeView Roles="Admin">
 		<dt class="col-sm-3">AppDbPath</dt>
-		<dd class="col-sm-9">@FileService.AppDbPath</dd>
+		<dd class="col-sm-9">
+			@FileService.AppDbPath
+			@if (IsLocalhost)
+			{
+				<button class="btn btn-sm btn-outline-secondary ms-2" @onclick="() => OpenFolder(FileService.AppDbPath)">Ordner öffnen</button>
+			}
+		</dd>
 	</AuthorizeView>
 </dl>
 
-<h2 class="mt-4">2. Aktuell geladene Veranstaltung</h2>
+<h2 class="mt-4">Aktuell geladene Veranstaltung</h2>
 
 @if (VeranstaltungsService.CurrentVeranstaltung is null)
 {
@@ -41,12 +67,56 @@ else
 
 		<AuthorizeView Roles="Admin">
 			<dt class="col-sm-3">Dateipfad</dt>
-			<dd class="col-sm-9">@VeranstaltungsService.CurrentVeranstaltung.VeranstaltungsDbPath</dd>
+			<dd class="col-sm-9">
+				@VeranstaltungsService.CurrentVeranstaltung.VeranstaltungsDbPath
+				@if (IsLocalhost)
+				{
+					<button class="btn btn-sm btn-outline-secondary ms-2" @onclick="() => OpenFolder(VeranstaltungsService.CurrentVeranstaltung?.VeranstaltungsDbPath)">Ordner öffnen</button>
+				}
+			</dd>
 		</AuthorizeView>
 	</dl>
 }
 
 @code {
+	private string? _fehler;
+
+	private bool IsLocalhost
+	{
+		get
+		{
+			var host = new Uri(Navigation.BaseUri).Host;
+			return host.Equals("localhost", StringComparison.OrdinalIgnoreCase)
+				|| (System.Net.IPAddress.TryParse(host.Trim('[', ']'), out var ip) && System.Net.IPAddress.IsLoopback(ip));
+		}
+	}
+
+	private void OpenFolder(string? path)
+	{
+		_fehler = null;
+		if (!IsLocalhost || string.IsNullOrWhiteSpace(path)) return;
+
+		var folder = Directory.Exists(path) ? path : Path.GetDirectoryName(path);
+		if (string.IsNullOrWhiteSpace(folder) || !Directory.Exists(folder))
+		{
+			_fehler = $"Ordner nicht gefunden: {folder}";
+			return;
+		}
+
+		try
+		{
+			var fileName = OperatingSystem.IsWindows() ? "explorer.exe"
+				: OperatingSystem.IsMacOS() ? "open"
+				: "xdg-open";
+			var psi = new System.Diagnostics.ProcessStartInfo(fileName) { UseShellExecute = false };
+			psi.ArgumentList.Add(folder);
+			System.Diagnostics.Process.Start(psi);
+		}
+		catch (Exception ex)
+		{
+			_fehler = $"Ordner konnte nicht geöffnet werden: {ex.Message}";
+		}
+	}
 	private static string AppVersion
 	{
 		get
