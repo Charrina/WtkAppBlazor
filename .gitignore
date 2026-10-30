@@ -204,7 +204,3 @@ WtkApp/wwwroot/pdf/*.pdf
 
 # JetBrains Rider
 .idea/
-
-# Build artifacts produced by publish scripts (installers, packages)
-publish/Linux/output/
-publish/Windows/output/
