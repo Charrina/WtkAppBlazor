@@ -302,6 +302,11 @@ public class VeranstaltungsDbService : IDisposable
             throw new InvalidOperationException($"Teilnehmer mit PersonID '{personId}' nicht gefunden.");
         }
 
+        var ergebnisse = await context.Ergebnisse
+            .Where(e => e.PersonId == personId)
+            .ToListAsync();
+
+        context.Ergebnisse.RemoveRange(ergebnisse);
         context.Teilnehmer.Remove(teilnehmer);
         await context.SaveChangesAsync();
     }

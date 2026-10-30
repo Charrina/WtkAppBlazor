@@ -23,10 +23,6 @@ else if (veranstaltung is null)
 {
     <div class="alert alert-warning">Die Veranstaltung wurde nicht gefunden.</div>
 }
-else if (teilnehmer.Count == 0)
-{
-    <div class="alert alert-info">Für diese Veranstaltung sind keine Teilnehmer gespeichert.</div>
-}
 else
 {
     <div class="row g-2 mb-3">
@@ -590,7 +586,7 @@ else
     {
         return new WtkApp.Models.Teilnehmer
         {
-            Startnummer = 0,
+            Startnummer = (teilnehmer.Count == 0 ? 0 : teilnehmer.Max(t => t.Startnummer)) + 1,
             PersonID = string.Empty,
             Name = string.Empty,
             Vorname = string.Empty,
