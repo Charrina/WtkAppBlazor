@@ -30,6 +30,7 @@ builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<WtkApp.Models.Dto.WtkCreateState>();
 builder.Services.AddSingleton<WtkApp.Services.FileService>();
 builder.Services.AddSingleton<WtkApp.Services.UpdateCheckService>();
+builder.Services.AddSingleton<WtkApp.Services.UpdateInstallService>();
 builder.Services.AddHostedService(sp => sp.GetRequiredService<WtkApp.Services.UpdateCheckService>());
 builder.Services.AddSingleton<WtkApp.Services.Data.VeranstaltungsDefinitionJsonStore>();
 builder.Services.AddSingleton<WtkApp.Services.VeranstaltungsDbService>();

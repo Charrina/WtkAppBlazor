@@ -68,6 +68,12 @@ try {
     }
     $setupPath = Join-Path $outputDirectory "$setupBaseName.exe"
 
+    # SHA256-Hashdateien (sha256sum-Format)
+    foreach ($file in @($setupPath, $zipPath)) {
+        $hash = (Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash.ToLowerInvariant()
+        [System.IO.File]::WriteAllText("$file.sha256", "$hash  $([System.IO.Path]::GetFileName($file))`n")
+    }
+
     Write-Output "Created:"
     Write-Output "  $setupPath"
     Write-Output "  $zipPath"

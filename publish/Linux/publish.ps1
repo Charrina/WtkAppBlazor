@@ -313,6 +313,11 @@ cp "`$rpm_built" $linuxRpmPathQuoted
         Move-Item -LiteralPath $builtRpm.FullName -Destination $rpmPath -Force
     }
 
+    foreach ($file in @($debPath, $rpmPath, $archivePath)) {
+        $hash = (Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash.ToLowerInvariant()
+        [System.IO.File]::WriteAllText("$file.sha256", "$hash  $([System.IO.Path]::GetFileName($file))`n")
+    }
+
     Write-Output "Created:"
     Write-Output "  $debPath"
     Write-Output "  $rpmPath"

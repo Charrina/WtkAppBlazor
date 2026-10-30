@@ -7,6 +7,8 @@
 @inject WtkApp.Services.VeranstaltungsService VeranstaltungsService
 @inject NavigationManager Navigation
 @inject WtkApp.Services.UpdateCheckService UpdateCheck
+@inject WtkApp.Services.UpdateInstallService Updater
+@implements IDisposable
 @attribute [AllowAnonymous]
 
 <PageTitle>About</PageTitle>
@@ -25,7 +27,26 @@
 		@AppVersion
 		@if (UpdateCheck.NeuereVersionVerfuegbar)
 		{
-			<a class="btn btn-sm btn-warning ms-2" href="@UpdateCheck.DownloadUrl" target="_blank" rel="noopener noreferrer">Update (@UpdateCheck.NeuesteVersion)</a>
+			<a class="btn btn-sm btn-outline-warning ms-2" href="@UpdateCheck.DownloadUrl" target="_blank" rel="noopener noreferrer">Download (@UpdateCheck.NeuesteVersion)</a>
+			<AuthorizeView Roles="Admin">
+				@if (IsLocalhost && Updater.UpdateMoeglich)
+				{
+					@if (Updater.LaeuftGerade)
+					{
+						<span class="ms-2">@Updater.Status @(Updater.Fortschritt.ToString("P0"))</span>
+					}
+					else if (_bestaetigen)
+					{
+						<span class="ms-2">Die App wird beendet und neu gestartet. Fortfahren?</span>
+						<button class="btn btn-sm btn-danger ms-2" @onclick="UpdateStarten">Ja, jetzt updaten</button>
+						<button class="btn btn-sm btn-secondary ms-1" @onclick="() => _bestaetigen = false">Abbrechen</button>
+					}
+					else
+					{
+						<button class="btn btn-sm btn-warning ms-2" @onclick="() => _bestaetigen = true">Jetzt updaten</button>
+					}
+				}
+			</AuthorizeView>
 		}
 	</dd>
 
@@ -80,6 +101,28 @@ else
 
 @code {
 	private string? _fehler;
+	private bool _bestaetigen;
+
+	protected override void OnInitialized() => Updater.Changed += OnUpdaterChanged;
+
+	private void OnUpdaterChanged() => _ = InvokeAsync(StateHasChanged);
+
+	public void Dispose() => Updater.Changed -= OnUpdaterChanged;
+
+	private async Task UpdateStarten()
+	{
+		_fehler = null;
+		_bestaetigen = false;
+		if (!IsLocalhost) return;
+		try
+		{
+			await Updater.DownloadUndInstallierenAsync();
+		}
+		catch (Exception ex)
+		{
+			_fehler = $"Update fehlgeschlagen: {ex.Message}";
+		}
+	}
 
 	private bool IsLocalhost
 	{

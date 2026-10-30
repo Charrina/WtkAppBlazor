@@ -184,4 +184,8 @@ if [[ -z "$rpm_built" ]]; then
 fi
 mv "$rpm_built" "$rpm_path"
 
+for file in "$deb_path" "$rpm_path" "$archive_path"; do
+    (cd "$output_dir" && sha256sum "$(basename "$file")" > "$(basename "$file").sha256")
+done
+
 printf 'Created:\n  %s\n  %s\n  %s\n' "$deb_path" "$rpm_path" "$archive_path"

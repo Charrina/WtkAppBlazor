@@ -11,10 +11,18 @@ public partial class UpdateCheckService(ILogger<UpdateCheckService> logger) : Ba
 {
 	private const string ApiBase = "https://codeberg.org/api/v1/repos/Charrina/WtkBlazorApp/contents/publish/";
 	public const string DownloadBase = "https://codeberg.org/Charrina/WtkBlazorApp/src/branch/main/publish/";
+	public const string RawBase = "https://codeberg.org/Charrina/WtkBlazorApp/raw/branch/main/publish/";
 
 	public bool NeuereVersionVerfuegbar { get; private set; }
 	public Version? NeuesteVersion { get; private set; }
 	public string DownloadUrl => DownloadBase + PlatformFolder + "/output";
+
+	/// <summary>Dateiname des Archivs (zip/tar.gz) der neuesten Version für das automatische Update.</summary>
+	public string? ArchivName { get; private set; }
+	public string? ArchivUrl => ArchivName is null ? null : RawBase + PlatformFolder + "/output/" + Uri.EscapeDataString(ArchivName);
+	public string? HashUrl => ArchivUrl is null ? null : ArchivUrl + ".sha256";
+
+	private static string ArchivSuffix => OperatingSystem.IsWindows() ? ".zip" : "_linux-x64.tar.gz";
 
 	private static string PlatformFolder => OperatingSystem.IsWindows() ? "Windows" : "Linux";
 
@@ -33,12 +41,23 @@ public partial class UpdateCheckService(ILogger<UpdateCheckService> logger) : Ba
 				ApiBase + PlatformFolder + "/output?ref=main", stoppingToken) ?? [];
 
 			Version? latest = null;
+			Version? latestArchiv = null;
+			string? archivName = null;
 			foreach (var e in entries.Where(e => e.Type == "file"))
 			{
 				var m = VersionRegex().Match(e.Name);
-				if (m.Success && Version.TryParse(m.Groups[1].Value, out var v) && (latest is null || v > latest))
+				if (!m.Success || !Version.TryParse(m.Groups[1].Value, out var v)) continue;
+				if (latest is null || v > latest)
 					latest = v;
+				if (e.Name.StartsWith("WtkApp_", StringComparison.OrdinalIgnoreCase)
+					&& e.Name.EndsWith(ArchivSuffix, StringComparison.OrdinalIgnoreCase)
+					&& (latestArchiv is null || v > latestArchiv))
+				{
+					latestArchiv = v;
+					archivName = e.Name;
+				}
 			}
+			ArchivName = latestArchiv is not null && latestArchiv == latest ? archivName : null;
 
 			var current = Normalize(typeof(Program).Assembly.GetName().Version);
 			NeuesteVersion = latest;
