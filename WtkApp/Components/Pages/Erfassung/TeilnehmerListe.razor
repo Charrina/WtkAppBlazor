@@ -147,7 +147,13 @@ else
                             <div class="row g-2 align-items-center">
                                 <label class="col-5 col-form-label">Wettkampfnummer</label>
                                 <div class="col-7">
-                                    <input class="form-control" @bind="editTeilnehmer.Wettkampfnummer" />
+                                    <input class="form-control" list="wettkampfnummer-options" autocomplete="off" @bind="editTeilnehmer.Wettkampfnummer" />
+                                    <datalist id="wettkampfnummer-options">
+                                        @foreach (var nummer in WettkampfnummerOptions)
+                                        {
+                                            <option value="@nummer"></option>
+                                        }
+                                    </datalist>
                                 </div>
                             </div>
                         </div>
@@ -164,7 +170,11 @@ else
                             <div class="row g-2 align-items-center">
                                 <label class="col-5 col-form-label">Geschlecht</label>
                                 <div class="col-7">
-                                    <input class="form-control" @bind="editTeilnehmer.Geschlecht" />
+                                    <select class="form-select" @bind="editTeilnehmer.Geschlecht">
+                                        <option value=""></option>
+                                        <option value="m">m</option>
+                                        <option value="w">w</option>
+                                    </select>
                                 </div>
                             </div>
                         </div>
@@ -174,9 +184,13 @@ else
                                 <div class="col-7">
                                     <select class="form-select" @bind="editTeilnehmer.Vereinsnummer">
                                         <option value="">Bitte wählen</option>
-                                        @foreach (var verein in ActiveVereinOptions)
+                                        @if (ActiveVereinOptions.Any())
                                         {
-                                            <option value="@verein.Vereinsnummer">@verein.Vereinsname</option>
+                                            <option disabled>──────────</option>
+                                            @foreach (var verein in ActiveVereinOptions)
+                                            {
+                                                <option value="@verein.Vereinsnummer">@verein.Vereinsname</option>
+                                            }
                                         }
                                         @if (OtherVereinOptions.Any())
                                         {
@@ -278,6 +292,12 @@ else
     private List<VereinOption> otherVereinOptions = [];
 
     private IEnumerable<VereinOption> ActiveVereinOptions => activeVereinOptions;
+
+    private IEnumerable<string> WettkampfnummerOptions => teilnehmer
+        .Select(t => t.Wettkampfnummer)
+        .Where(w => !string.IsNullOrWhiteSpace(w))
+        .Distinct(StringComparer.OrdinalIgnoreCase)
+        .OrderBy(w => w, StringComparer.OrdinalIgnoreCase);
     private IEnumerable<VereinOption> OtherVereinOptions => otherVereinOptions;
 
     private IEnumerable<WtkApp.Models.Teilnehmer> FilteredTeilnehmer
