@@ -286,7 +286,7 @@ else if (AusgewaehlteDefinition is { } definition)
                 {
                     Nummer = wettkampf.Wettkampfnummer,
                     Name = wettkampf.Wettkampfname,
-                    Altersklasse = wettkampf.Altersklasse?.GetString() ?? string.Empty,
+                    Altersklasse = wettkampf.Altersklasse?.GetFullString() ?? string.Empty,
                     Geschlecht = (wettkampf.Männlich, wettkampf.Weiblich) switch
                     {
                         (true, true) => "m/w",

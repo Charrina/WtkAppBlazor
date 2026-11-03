@@ -12,5 +12,12 @@ public class Wettkampf
     public bool Männlich { get; set; }
     public bool Weiblich { get; set; }
     public Alter? Altersklasse { get; set; }
+
+    internal bool AlterPassend(int alter)
+    {
+        if (Altersklasse is null)
+            return false;
+        return alter >= Altersklasse.MinValue && alter <= Altersklasse.MaxValue;
+    }
 }
 

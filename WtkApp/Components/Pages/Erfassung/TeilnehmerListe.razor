@@ -40,7 +40,8 @@ else
             </select>
         </div>
         <div class="col-12 col-md-auto d-flex justify-content-md-end">
-            <button type="button" class="btn btn-success button-icon-only" @onclick="OpenNewModal" title="Neuen Teilnehmer anlegen" aria-label="Neuen Teilnehmer anlegen">
+            <button type="button" class="btn btn-success button-icon-only" @onclick="OpenNewModal"
+                    title="Neuen Teilnehmer anlegen" aria-label="Neuen Teilnehmer anlegen">
                 <img src="@Assets["icons/user-plus.svg"]" alt="" aria-hidden="true" class="button-icon" />
             </button>
         </div>
@@ -64,7 +65,8 @@ else
             <tbody>
                 @foreach (var eintrag in FilteredTeilnehmer)
                 {
-                    <tr @ondblclick="() => OpenEditModal(eintrag)" class="@(eintrag.Fehlt ? "teilnehmer-fehlt" : null)" style="cursor: pointer;" title="Doppelklick zum Bearbeiten">
+                    <tr @ondblclick="() => OpenEditModal(eintrag)" class="@(eintrag.Fehlt ? "teilnehmer-fehlt" : null)"
+                        style="cursor: pointer;" title="Doppelklick zum Bearbeiten">
                         <td>@eintrag.Startnummer</td>
                         <td>@eintrag.Name</td>
                         <td>@eintrag.Vorname</td>
@@ -95,7 +97,8 @@ else
 
 @if (showEditModal && editTeilnehmer is not null)
 {
-    <div class="modal fade show d-block" tabindex="-1" style="background-color: rgba(0, 0, 0, 0.5);" @onclick="CloseEditModal">
+    <div class="modal fade show d-block" tabindex="-1" style="background-color: rgba(0, 0, 0, 0.5);"
+         @onclick="CloseEditModal">
         <div class="modal-dialog modal-lg modal-dialog-scrollable" @onclick:stopPropagation="true">
             <div class="modal-content">
                 <div class="modal-header">
@@ -113,7 +116,8 @@ else
                             <div class="row g-2 align-items-center">
                                 <label class="col-5 col-form-label">PersonID</label>
                                 <div class="col-7">
-                                    <input class="form-control" value="@editTeilnehmer.PersonID" readonly placeholder="autogeneriert" />
+                                    <input class="form-control" value="@editTeilnehmer.PersonID" readonly
+                                           placeholder="autogeneriert" />
                                 </div>
                             </div>
                         </div>
@@ -145,15 +149,14 @@ else
 
                         <div class="col-12 col-lg-6">
                             <div class="row g-2 align-items-center">
-                                <label class="col-5 col-form-label">Wettkampfnummer</label>
+                                <label class="col-5 col-form-label">Geschlecht</label>
                                 <div class="col-7">
-                                    <input class="form-control" list="wettkampfnummer-options" autocomplete="off" @bind="editTeilnehmer.Wettkampfnummer" />
-                                    <datalist id="wettkampfnummer-options">
-                                        @foreach (var nummer in WettkampfnummerOptions)
-                                        {
-                                            <option value="@nummer"></option>
-                                        }
-                                    </datalist>
+                                    <select class="form-select" @bind="editTeilnehmer.Geschlecht"
+                                            @bind:after="SuggestWettkampfnummer">
+                                        <option value=""></option>
+                                        <option value="m">m</option>
+                                        <option value="w">w</option>
+                                    </select>
                                 </div>
                             </div>
                         </div>
@@ -161,20 +164,24 @@ else
                             <div class="row g-2 align-items-center">
                                 <label class="col-5 col-form-label">Jahrgang</label>
                                 <div class="col-7">
-                                    <input type="number" class="form-control" @bind="editTeilnehmer.Geburt" inputmode="numeric" />
+                                    <input type="number" class="form-control" @bind="editTeilnehmer.Geburt"
+                                           @bind:event="oninput" @bind:after="SuggestWettkampfnummer" inputmode="numeric" />
                                 </div>
                             </div>
                         </div>
 
                         <div class="col-12 col-lg-6">
                             <div class="row g-2 align-items-center">
-                                <label class="col-5 col-form-label">Geschlecht</label>
+                                <label class="col-5 col-form-label">Wettkampfnummer</label>
                                 <div class="col-7">
-                                    <select class="form-select" @bind="editTeilnehmer.Geschlecht">
-                                        <option value=""></option>
-                                        <option value="m">m</option>
-                                        <option value="w">w</option>
-                                    </select>
+                                    <input class="form-control" list="wettkampfnummer-options" autocomplete="off"
+                                           @bind="editTeilnehmer.Wettkampfnummer" />
+                                    <datalist id="wettkampfnummer-options">
+                                        @foreach (var nummer in WettkampfnummerOptions)
+                                        {
+                                            <option value="@nummer"></option>
+                                        }
+                                    </datalist>
                                 </div>
                             </div>
                         </div>
@@ -209,7 +216,8 @@ else
                             <div class="row g-2 align-items-center">
                                 <label for="edit-istak" class="col-5 col-form-label">Ist AK</label>
                                 <div class="col-7">
-                                    <input id="edit-istak" type="checkbox" class="form-check-input" @bind="editTeilnehmer.IstAK" />
+                                    <input id="edit-istak" type="checkbox" class="form-check-input"
+                                           @bind="editTeilnehmer.IstAK" />
                                 </div>
                             </div>
                         </div>
@@ -217,7 +225,8 @@ else
                             <div class="row g-2 align-items-center">
                                 <label for="edit-fehlt" class="col-5 col-form-label">Fehlt</label>
                                 <div class="col-7">
-                                    <input id="edit-fehlt" type="checkbox" class="form-check-input" @bind="editTeilnehmer.Fehlt" />
+                                    <input id="edit-fehlt" type="checkbox" class="form-check-input"
+                                           @bind="editTeilnehmer.Fehlt" />
                                 </div>
                             </div>
                         </div>
@@ -236,49 +245,49 @@ else
                             @if (isNewTeilnehmer)
                             {
                                 <button type="button" class="btn btn-primary" @onclick="SaveEditModalAsync">Anlegen</button>
-                                <button type="button" class="btn btn-primary" @onclick="SaveAndCreateNextAsync">Anlegen und neu</button>
-                            }
+                                <button type="button" class="btn btn-primary" @onclick="SaveAndCreateNextAsync">Anlegen und
+                                    neu</button>
+                                }
                             else
-                            {
-                                <button type="button" class="btn btn-primary" @onclick="SaveEditModalAsync">Speichern</button>
-                            }
+                                {
+                                    <button type="button" class="btn btn-primary" @onclick="SaveEditModalAsync">Speichern</button>
+                                }
+                            </div>
                         </div>
                     </div>
                 </div>
             </div>
         </div>
-    </div>
-}
-
-<style>
-    .teilnehmer-table-scroll {
-        max-height: 70vh;
-        overflow-y: auto;
     }
 
-    .teilnehmer-table-scroll thead th {
-        position: sticky;
-        top: 0;
-        z-index: 2;
-        background-color: var(--bs-body-bg);
-    }
+    <style>
+        .teilnehmer-table-scroll {
+            max-height: 70vh;
+            overflow-y: auto;
+        }
 
-    .teilnehmer-fehlt td {
-        opacity: 0.65;
-        background-image: linear-gradient(
-            to bottom,
-            transparent calc(50% - 1px),
-            rgba(0, 0, 0, 0.55) calc(50% - 1px),
-            rgba(0, 0, 0, 0.55) calc(50% + 1px),
-            transparent calc(50% + 1px)
-        );
-        background-repeat: no-repeat;
-    }
-</style>
+        .teilnehmer-table-scroll thead th {
+            position: sticky;
+            top: 0;
+            z-index: 2;
+            background-color: var(--bs-body-bg);
+        }
+
+        .teilnehmer-fehlt td {
+            opacity: 0.65;
+            background-image: linear-gradient(to bottom,
+                    transparent calc(50% - 1px),
+                    rgba(0, 0, 0, 0.55) calc(50% - 1px),
+                    rgba(0, 0, 0, 0.55) calc(50% + 1px),
+                    transparent calc(50% + 1px));
+            background-repeat: no-repeat;
+        }
+    </style>
 
 @code {
     private Veranstaltung? veranstaltung;
     private List<WtkApp.Models.Teilnehmer> teilnehmer = [];
+    private List<Wettkampf> wettkaempfe = [];
     private Dictionary<string, string> vereinsnamenByNummer = new(StringComparer.OrdinalIgnoreCase);
     private bool isLoading = true;
     private string? loadError;
@@ -293,11 +302,10 @@ else
 
     private IEnumerable<VereinOption> ActiveVereinOptions => activeVereinOptions;
 
-    private IEnumerable<string> WettkampfnummerOptions => teilnehmer
-        .Select(t => t.Wettkampfnummer)
-        .Where(w => !string.IsNullOrWhiteSpace(w))
-        .Distinct(StringComparer.OrdinalIgnoreCase)
-        .OrderBy(w => w, StringComparer.OrdinalIgnoreCase);
+    private IEnumerable<string> WettkampfnummerOptions => wettkaempfe
+        .Select(w => w.Wettkampfnummer)
+        .Where(nummer => !string.IsNullOrWhiteSpace(nummer))
+        .Distinct(StringComparer.OrdinalIgnoreCase);
     private IEnumerable<VereinOption> OtherVereinOptions => otherVereinOptions;
 
     private IEnumerable<WtkApp.Models.Teilnehmer> FilteredTeilnehmer
@@ -326,6 +334,7 @@ else
         isLoading = true;
         loadError = null;
         teilnehmer = [];
+        wettkaempfe = [];
 
         try
         {
@@ -344,6 +353,7 @@ else
             }
 
             teilnehmer = VeranstaltungsDbService.LoadTeilnehmer();
+            wettkaempfe = await AppDataRepo.GetWettkaempfeAsync();
 
             var vereinsnummern = teilnehmer
                 .Select(t => t.Vereinsnummer)
@@ -418,8 +428,10 @@ else
         // Falls Vereinsnummer nicht in der Liste ist, als zusätzliche Option anbieten.
         if (editTeilnehmer is not null
             && !string.IsNullOrWhiteSpace(editTeilnehmer.Vereinsnummer)
-            && !activeVereinOptions.Any(v => string.Equals(v.Vereinsnummer, editTeilnehmer.Vereinsnummer, StringComparison.OrdinalIgnoreCase))
-            && !otherVereinOptions.Any(v => string.Equals(v.Vereinsnummer, editTeilnehmer.Vereinsnummer, StringComparison.OrdinalIgnoreCase)))
+            && !activeVereinOptions.Any(v => string.Equals(v.Vereinsnummer, editTeilnehmer.Vereinsnummer,
+StringComparison.OrdinalIgnoreCase))
+            && !otherVereinOptions.Any(v => string.Equals(v.Vereinsnummer, editTeilnehmer.Vereinsnummer,
+StringComparison.OrdinalIgnoreCase)))
         {
             otherVereinOptions.Insert(0, new VereinOption(editTeilnehmer.Vereinsnummer, editTeilnehmer.Vereinsnummer));
         }
@@ -434,6 +446,26 @@ else
         isNewTeilnehmer = true;
         editError = null;
         showEditModal = true;
+    }
+
+    private void SuggestWettkampfnummer()
+    {
+        if (editTeilnehmer is null)
+            return;
+
+        var alter = editTeilnehmer.GetAlter();
+        var isM = string.Equals(editTeilnehmer.Geschlecht, "m", StringComparison.OrdinalIgnoreCase);
+        var isW = string.Equals(editTeilnehmer.Geschlecht, "w", StringComparison.OrdinalIgnoreCase);
+
+        var passendeNummern = wettkaempfe
+            .FirstOrDefault(w =>
+                (isM == w.Männlich && isW == w.Weiblich)
+                && w.AlterPassend(alter));
+
+        if (passendeNummern != null)
+        {
+            editTeilnehmer.Wettkampfnummer = passendeNummern.Wettkampfnummer;
+        }
     }
 
     private void CloseEditModal()
@@ -461,7 +493,8 @@ else
             return;
         }
 
-        var displayName = string.Join(' ', new[] { editTeilnehmer.Vorname, editTeilnehmer.Name }.Where(x => !string.IsNullOrWhiteSpace(x)));
+        var displayName = string.Join(' ', new[] { editTeilnehmer.Vorname, editTeilnehmer.Name }.Where(x =>
+!string.IsNullOrWhiteSpace(x)));
         var confirmed = await JSRuntime.InvokeAsync<bool>("confirm", $"Teilnehmer {displayName} wirklich löschen?");
         if (!confirmed)
         {
