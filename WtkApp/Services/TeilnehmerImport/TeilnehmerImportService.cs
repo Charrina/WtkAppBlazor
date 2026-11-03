@@ -37,7 +37,7 @@ public sealed class TeilnehmerImportService(
         }
 
         await using var stream = file.OpenReadStream(MaxFileSize, cancellationToken);
-        var table = await fileParser.ParseAsync(stream, cancellationToken);
-        return table;
+        var rawTable = await fileParser.ParseAsync(stream, cancellationToken);
+        return rawTable;
     }
 }

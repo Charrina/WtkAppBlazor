@@ -54,6 +54,7 @@ builder.Services.AddScoped<WtkApp.Services.UrkundenPdfService>();
 builder.Services.AddScoped<WtkApp.Services.PrintPdfService>();
 builder.Services.AddScoped<WtkApp.Services.TeilnehmerlistenService>();
 builder.Services.AddScoped<WtkApp.Services.TeilnehmerImport.TeilnehmerImportService>();
+builder.Services.AddScoped<WtkApp.Services.TeilnehmerImport.TeilnehmerParseService>();
 builder.Services.AddScoped<WtkApp.Services.TeilnehmerImport.ITeilnehmerDateiParser, WtkApp.Services.TeilnehmerImport.XlsxTeilnehmerDateiParser>();
 builder.Services.AddScoped<WtkApp.Services.TeilnehmerImport.ITeilnehmerDateiParser, WtkApp.Services.TeilnehmerImport.CsvTeilnehmerDateiParser>();
 builder.Services.AddScoped<WtkApp.Services.TeilnehmerImport.ITeilnehmerDateiParser, WtkApp.Services.TeilnehmerImport.OdtTeilnehmerDateiParser>();
