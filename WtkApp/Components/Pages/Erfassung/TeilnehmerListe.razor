@@ -5,7 +5,7 @@
 @inject WtkApp.Services.Data.AppDataRepo AppDataRepo
 @inject WtkApp.Services.VeranstaltungsService VeranstaltungsService
 @inject WtkApp.Services.VeranstaltungsDbService VeranstaltungsDbService
-@inject WtkApp.Services.TeilnehmerImportService TeilnehmerImportService
+@inject WtkApp.Services.TeilnehmerImport.TeilnehmerImportService TeilnehmerImportService
 @inject IJSRuntime JSRuntime
 
 <PageTitle>Teilnehmer - @(veranstaltung?.Name ?? "---")</PageTitle>
@@ -45,7 +45,7 @@ else
                     title="Neuen Teilnehmer anlegen" aria-label="Neuen Teilnehmer anlegen">
                 <img src="@Assets["icons/user-plus.svg"]" alt="" aria-hidden="true" class="button-icon" />
             </button>
-            <InputFile id="teilnehmerImport" class="visually-hidden" OnChange="OnImportFileChanged" />
+            <InputFile id="teilnehmerImport" class="visually-hidden" accept=".xlsx,.csv,.odt,.txt,.pdf" OnChange="OnImportFileChanged" />
             <label for="teilnehmerImport" class="btn btn-outline-primary button-icon-only teilnehmer-import-button mb-0"
                    title="Import" aria-label="Import">
                 <img src="@Assets["icons/file-plus.svg"]" alt="" aria-hidden="true" class="button-icon" />
@@ -98,6 +98,78 @@ else
                 }
             </tbody>
         </table>
+    </div>
+}
+
+@if (showImportPreview)
+{
+    <div class="modal fade show d-block" tabindex="-1" style="background-color: rgba(0, 0, 0, 0.5);"
+         role="dialog" aria-modal="true" aria-labelledby="importPreviewModalTitle" @onclick="CancelImportPreview">
+        <div class="modal-dialog modal-xl modal-dialog-scrollable" @onclick:stopPropagation="true">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title" id="importPreviewModalTitle">Teilnehmerimport</h5>
+                    <button type="button" class="btn-close" aria-label="Schließen" @onclick="CancelImportPreview"></button>
+                </div>
+                <div class="modal-body">
+                    <p role="status">@importSummary</p>
+                    <h6>Importierte Teilnehmer</h6>
+                    @if (importedTable.Count == 0)
+                    {
+                        <p class="text-body-secondary">Die Datei enthält keine Daten.</p>
+                    }
+                    else
+                    {
+                        <div class="table-responsive" style="max-height: 50vh;">
+                            <table class="table table-striped table-hover table-sm">
+                                <thead>
+                                    <tr>
+                                        @for (var column = 0; column < importedTable.Max(row => row.Length); column++)
+                                        {
+                                            <th scope="col">Spalte @(column + 1)</th>
+                                        }
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    @foreach (var row in importedTable)
+                                    {
+                                        <tr>
+                                            @for (var column = 0; column < importedTable.Max(item => item.Length); column++)
+                                            {
+                                                <td>@(column < row.Length ? row[column] : string.Empty)</td>
+                                            }
+                                        </tr>
+                                    }
+                                </tbody>
+                            </table>
+                        </div>
+                    }
+                </div>
+                <div class="modal-footer justify-content-end">
+                    <button type="button" class="btn btn-primary" @onclick="ConfirmImportPreview">OK</button>
+                    <button type="button" class="btn btn-secondary" @onclick="CancelImportPreview">Abbrechen</button>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+@if (importException is not null)
+{
+    <div class="modal fade show d-block" tabindex="-1" style="background-color: rgba(0, 0, 0, 0.5);"
+         role="dialog" aria-modal="true" aria-labelledby="importErrorModalTitle" @onclick="CloseImportErrorModal">
+        <div class="modal-dialog modal-lg modal-dialog-scrollable" @onclick:stopPropagation="true">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title" id="importErrorModalTitle">Datei @importErrorFileName konnte nicht importiert werden</h5>
+                    <button type="button" class="btn-close" aria-label="Schließen" @onclick="CloseImportErrorModal"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="alert alert-danger" role="alert">@importException.Message</div>
+                    <pre class="border rounded p-3 mb-0 overflow-auto" style="max-height: 40vh; white-space: pre-wrap;">@importException.StackTrace</pre>
+                </div>
+            </div>
+        </div>
     </div>
 }
 
@@ -292,9 +364,49 @@ else
 
 @code {
     private Veranstaltung? veranstaltung;
-    private void OnImportFileChanged(InputFileChangeEventArgs e)
+    private IReadOnlyList<string[]> importedTable = [];
+    private string? importSummary;
+    private bool showImportPreview;
+    private string? importErrorFileName;
+    private Exception? importException;
+
+    private async Task OnImportFileChanged(InputFileChangeEventArgs e)
     {
-        TeilnehmerImportService.LogFileMetadata(e.File);
+        importSummary = null;
+        showImportPreview = false;
+        importException = null;
+        importErrorFileName = e.File.Name;
+        importedTable = [];
+
+        try
+        {
+            importedTable = await TeilnehmerImportService.ParseFileAsync(e.File);
+            var columnCount = importedTable.Count == 0 ? 0 : importedTable.Max(row => row.Length);
+            importSummary = $"Datei eingelesen: {importedTable.Count} Zeilen, bis zu {columnCount} Spalten.";
+            showImportPreview = true;
+        }
+        catch (Exception ex)
+        {
+            importException = ex;
+        }
+    }
+
+    private void CloseImportErrorModal()
+    {
+        importException = null;
+        importErrorFileName = null;
+    }
+
+    private void ConfirmImportPreview()
+    {
+        showImportPreview = false;
+    }
+
+    private void CancelImportPreview()
+    {
+        showImportPreview = false;
+        importSummary = null;
+        importedTable = [];
     }
 
     private List<WtkApp.Models.Teilnehmer> teilnehmer = [];

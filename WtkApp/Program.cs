@@ -53,7 +53,12 @@ builder.Services.AddScoped<WtkApp.Services.RiegenlaufPdfService>();
 builder.Services.AddScoped<WtkApp.Services.UrkundenPdfService>();
 builder.Services.AddScoped<WtkApp.Services.PrintPdfService>();
 builder.Services.AddScoped<WtkApp.Services.TeilnehmerlistenService>();
-builder.Services.AddScoped<WtkApp.Services.TeilnehmerImportService>();
+builder.Services.AddScoped<WtkApp.Services.TeilnehmerImport.TeilnehmerImportService>();
+builder.Services.AddScoped<WtkApp.Services.TeilnehmerImport.ITeilnehmerDateiParser, WtkApp.Services.TeilnehmerImport.XlsxTeilnehmerDateiParser>();
+builder.Services.AddScoped<WtkApp.Services.TeilnehmerImport.ITeilnehmerDateiParser, WtkApp.Services.TeilnehmerImport.CsvTeilnehmerDateiParser>();
+builder.Services.AddScoped<WtkApp.Services.TeilnehmerImport.ITeilnehmerDateiParser, WtkApp.Services.TeilnehmerImport.OdtTeilnehmerDateiParser>();
+builder.Services.AddScoped<WtkApp.Services.TeilnehmerImport.ITeilnehmerDateiParser, WtkApp.Services.TeilnehmerImport.TxtTeilnehmerDateiParser>();
+builder.Services.AddScoped<WtkApp.Services.TeilnehmerImport.ITeilnehmerDateiParser, WtkApp.Services.TeilnehmerImport.PdfTeilnehmerDateiParser>();
 builder.Services.AddScoped<WtkApp.Services.QrCodeService>();
 
 builder.Services.AddSingleton<WtkApp.Services.VeranstaltungsService>();
