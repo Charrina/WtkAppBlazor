@@ -76,3 +76,13 @@ h1:focus {
     justify-content: center;
     line-height: 0;
 }
+
+.teilnehmer-import-button .button-icon {
+    filter: none;
+}
+
+.teilnehmer-import-button:hover .button-icon,
+.teilnehmer-import-button:focus .button-icon,
+.teilnehmer-import-button:active .button-icon {
+    filter: brightness(0) invert(1);
+}

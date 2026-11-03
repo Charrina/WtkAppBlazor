@@ -5,6 +5,7 @@
 @inject WtkApp.Services.Data.AppDataRepo AppDataRepo
 @inject WtkApp.Services.VeranstaltungsService VeranstaltungsService
 @inject WtkApp.Services.VeranstaltungsDbService VeranstaltungsDbService
+@inject WtkApp.Services.TeilnehmerImportService TeilnehmerImportService
 @inject IJSRuntime JSRuntime
 
 <PageTitle>Teilnehmer - @(veranstaltung?.Name ?? "---")</PageTitle>
@@ -39,11 +40,16 @@ else
                 }
             </select>
         </div>
-        <div class="col-12 col-md-auto d-flex justify-content-md-end">
+        <div class="col-12 col-md-auto d-flex justify-content-md-end gap-2">
             <button type="button" class="btn btn-success button-icon-only" @onclick="OpenNewModal"
                     title="Neuen Teilnehmer anlegen" aria-label="Neuen Teilnehmer anlegen">
                 <img src="@Assets["icons/user-plus.svg"]" alt="" aria-hidden="true" class="button-icon" />
             </button>
+            <InputFile id="teilnehmerImport" class="visually-hidden" OnChange="OnImportFileChanged" />
+            <label for="teilnehmerImport" class="btn btn-outline-primary button-icon-only teilnehmer-import-button mb-0"
+                   title="Import" aria-label="Import">
+                <img src="@Assets["icons/file-plus.svg"]" alt="" aria-hidden="true" class="button-icon" />
+            </label>
         </div>
     </div>
 
@@ -286,6 +292,11 @@ else
 
 @code {
     private Veranstaltung? veranstaltung;
+    private void OnImportFileChanged(InputFileChangeEventArgs e)
+    {
+        TeilnehmerImportService.LogFileMetadata(e.File);
+    }
+
     private List<WtkApp.Models.Teilnehmer> teilnehmer = [];
     private List<Wettkampf> wettkaempfe = [];
     private Dictionary<string, string> vereinsnamenByNummer = new(StringComparer.OrdinalIgnoreCase);
