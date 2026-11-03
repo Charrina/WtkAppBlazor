@@ -56,6 +56,15 @@ sofern die Firewall TCP-Port 80 freigibt. Das portable Archiv enthaelt die
 App-Dateien; zum Start muss der Benutzer auf Linux selbst die Berechtigung
 zum Binden an Port 80 einrichten.
 
+## Navigation
+
+Bei jedem URL-Wechsel wird in der Veranstaltungsnavigation nur die Menuegruppe
+des aktuellen Bereichs geoeffnet; alle anderen Gruppen werden geschlossen.
+Das gilt auch fuer zuvor manuell aufgeklappte Gruppen sowie Vor/Zurueck im Browser.
+Ohne URL-Wechsel lassen sich die Gruppen weiterhin manuell auf- und zuklappen.
+Beim Oeffnen einer Gruppe werden die anderen automatisch geschlossen
+(natives HTML-Akkordeon ueber das gemeinsame `name`-Attribut).
+
 ## Veranstaltungsdaten
 
 Unter `/einstellungen/veranstaltungsdaten` werden bei geoeffneter Veranstaltung

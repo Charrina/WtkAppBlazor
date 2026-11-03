@@ -1,4 +1,6 @@
-﻿<div class="top-row ps-3 navbar navbar-dark">
+﻿@implements IDisposable
+
+<div class="top-row ps-3 navbar navbar-dark">
     <div class="container-fluid">
         <a class="navbar-brand" href="uebersicht">Wettkampf App</a>
     </div>
@@ -7,13 +9,13 @@
 <input type="checkbox" title="Navigation menu" class="navbar-toggler" />
 
 <div class="nav-scrollable" onclick="document.querySelector('.navbar-toggler').click()">
-    <nav class="nav flex-column">
+    <nav @key="currentUri" class="nav flex-column">
         <div class="nav-item px-3">
             <NavLink class="nav-link" href="uebersicht" Match="NavLinkMatch.All">
                 <span class="bi bi-house-door-fill-nav-menu" aria-hidden="true"></span> Übersicht
             </NavLink>
         </div>
-        <details class="nav-group" open="@ToggleNavMenu("erfassung")">
+        <details class="nav-group" name="veranstaltungs-navigation" open="@ToggleNavMenu("erfassung")">
             <summary class="nav-link nav-group-summary" onclick="event.stopPropagation();">
                 <span class="bi bi-list-nested-nav-menu" aria-hidden="true"></span> Erfassung
             </summary>
@@ -47,7 +49,7 @@
             </div>
         </details>
 
-        <details class="nav-group" open="@ToggleNavMenu("drucken")">
+        <details class="nav-group" name="veranstaltungs-navigation" open="@ToggleNavMenu("drucken")">
             <summary class="nav-link nav-group-summary" onclick="event.stopPropagation();">
                 <span class="bi bi-printer-fill-nav-menu" aria-hidden="true"></span> Drucken
             </summary>
@@ -71,7 +73,7 @@
             </div>
         </details>
 
-        <details class="nav-group" open="@ToggleNavMenu("benutzer")">
+        <details class="nav-group" name="veranstaltungs-navigation" open="@ToggleNavMenu("benutzer")">
             <summary class="nav-link nav-group-summary" onclick="event.stopPropagation();">
                 <span class="bi bi-user-fill-nav-menu" aria-hidden="true"></span> Benutzer
             </summary>
@@ -95,7 +97,7 @@
             </div>
         </details>
 
-        <details class="nav-group" open="@ToggleNavMenu("einstellungen")">
+        <details class="nav-group" name="veranstaltungs-navigation" open="@ToggleNavMenu("einstellungen")">
             <summary class="nav-link nav-group-summary" onclick="event.stopPropagation();">
                 <img src="@Assets["icons/settings.svg"]" alt="" aria-hidden="true" class="nav-menu-icon" /> Einstellungen
             </summary>
@@ -141,17 +143,35 @@
 @inject WtkApp.Services.VeranstaltungsService VeranstaltungsService
 
 @code{
+    private string currentUri = string.Empty;
+
+    protected override void OnInitialized()
+    {
+        currentUri = NavigationManager.Uri;
+        NavigationManager.LocationChanged += OnLocationChanged;
+    }
+
+    private void OnLocationChanged(object? sender, LocationChangedEventArgs e)
+    {
+        currentUri = e.Location;
+        _ = InvokeAsync(StateHasChanged);
+    }
+
     private void CloseVeranstaltung()
     {
         VeranstaltungsService.Clear();
         NavigationManager.NavigateTo("");
     }
 
-    private bool ToggleNavMenu(string me)
+    private bool ToggleNavMenu(string section)
     {
-        var uri = new Uri(NavigationManager.Uri);
-        var path = uri.AbsolutePath.Trim('/');
-        return path.StartsWith(me, StringComparison.OrdinalIgnoreCase);
-        
+        var path = NavigationManager.ToBaseRelativePath(currentUri).Split('?', '#')[0];
+        return path.Equals(section, StringComparison.OrdinalIgnoreCase)
+            || path.StartsWith($"{section}/", StringComparison.OrdinalIgnoreCase);
+    }
+
+    public void Dispose()
+    {
+        NavigationManager.LocationChanged -= OnLocationChanged;
     }
 }
