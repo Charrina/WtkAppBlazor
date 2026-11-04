@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Components.Forms;
+using WtkApp.Models;
 
 namespace WtkApp.Services.TeilnehmerImport;
 
@@ -22,7 +23,7 @@ public sealed class TeilnehmerImportService(
             file.LastModified);
     }
 
-    public async Task<IReadOnlyList<string[]>> ParseFileAsync(
+    public async Task<IReadOnlyList<Teilnehmer>> ParseFileAsync(
         IBrowserFile file,
         CancellationToken cancellationToken = default)
     {
@@ -38,6 +39,7 @@ public sealed class TeilnehmerImportService(
 
         await using var stream = file.OpenReadStream(MaxFileSize, cancellationToken);
         var rawTable = await fileParser.ParseAsync(stream, cancellationToken);
-        return rawTable;
+        var validTeilnehmer = new TeilnehmerParseService().Parse(rawTable);
+        return validTeilnehmer;
     }
 }

@@ -41,7 +41,6 @@ public sealed class TeilnehmerParseService
 
             teilnehmer.Add(new Teilnehmer
             {
-                Startnummer = teilnehmer.Count + 1,
                 Wettkampfnummer = wettkampfnummer,
                 PersonID = personId,
                 Name = GetCell(row, nameColumn),
