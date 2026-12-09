@@ -89,9 +89,6 @@ namespace WtkApp.Models
             return $"{MinValue}-{MaxValue}";
         }
 
-        internal string? GetFullString()
-        {
-            return $"{GetString()} [{DateTime.Now.Year - MinValue}-{DateTime.Now.Year - MaxValue}]";
-        }
+        internal string GetJahrgangString() => Jahrgänge;
     }
 }

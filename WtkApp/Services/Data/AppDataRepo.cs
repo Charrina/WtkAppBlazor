@@ -394,6 +394,8 @@ public class AppDataRepo : IWettkampfDisziplinDaten
             Disziplinen = [.. vorlage.Disziplinen],
             Männlich = vorlage.Männlich,
             Weiblich = vorlage.Weiblich,
+            TeamStärke = vorlage.TeamStärke,
+            TeamStärkeMax = vorlage.TeamStärkeMax,
             Altersklasse = vorlage.Altersklasse
         };
         await context.Wettkaempfe.AddAsync(kopie);
@@ -402,7 +404,7 @@ public class AppDataRepo : IWettkampfDisziplinDaten
     }
 
     public async Task UpdateWettkampfdatenAsync(int id, int definitionId, string nummer, string name,
-        Alter? altersklasse, bool männlich, bool weiblich)
+        Alter? altersklasse, bool männlich, bool weiblich, int teamStärke, int teamStärkeMax)
     {
         await using var context = CreateVeranstaltungsContext();
         var wettkampf = await context.Wettkaempfe
@@ -414,6 +416,8 @@ public class AppDataRepo : IWettkampfDisziplinDaten
         wettkampf.Altersklasse = altersklasse;
         wettkampf.Männlich = männlich;
         wettkampf.Weiblich = weiblich;
+        wettkampf.TeamStärke = teamStärke;
+        wettkampf.TeamStärkeMax = teamStärkeMax;
         context.Entry(wettkampf).Property(w => w.Altersklasse).IsModified = true;
         await context.SaveChangesAsync();
     }

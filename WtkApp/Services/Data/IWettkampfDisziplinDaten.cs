@@ -12,7 +12,7 @@ public interface IWettkampfDisziplinDaten
     Task DeleteWettkampfAsync(int id, int definitionId);
     Task<Wettkampf> DuplicateWettkampfAsync(int id, int definitionId);
     Task UpdateWettkampfdatenAsync(int id, int definitionId, string nummer, string name,
-        Alter? altersklasse, bool männlich, bool weiblich);
+        Alter? altersklasse, bool männlich, bool weiblich, int teamStärke, int teamStärkeMax);
     Task UpdateWettkampfDisziplinenAsync(int id, int definitionId, List<int> disziplinen);
     Task<List<Disziplin>> GetAllDisziplinenAsync();
     Task UpdateDisziplinendatenAsync(int id, string? name, string? formel, string? info);

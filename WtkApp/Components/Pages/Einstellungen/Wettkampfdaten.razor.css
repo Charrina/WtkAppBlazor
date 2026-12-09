@@ -14,6 +14,37 @@
     background-color: var(--bs-primary-bg-subtle);
 }
 
+.wettkampfdaten-table td.jahrgang-column {
+    text-align: center;
+    vertical-align: middle;
+}
+
+.wettkampfdaten-table th.mannschaft-erfassung-column,
+.wettkampfdaten-table td.mannschaft-erfassung-column {
+    width: 7.5rem;
+}
+
+.wettkampfdaten-table th.mannschaft-max-column,
+.wettkampfdaten-table td.mannschaft-max-column {
+    width: 5.5rem;
+}
+
+.wettkampfdaten-table th.mannschaft-erfassung-column,
+.wettkampfdaten-table th.mannschaft-max-column {
+    white-space: nowrap;
+    text-align: center;
+}
+
+.wettkampfdaten-table td.mannschaft-erfassung-column,
+.wettkampfdaten-table td.mannschaft-max-column {
+    text-align: center;
+}
+
+.wettkampfdaten-table .mannschaft-zahl-input {
+    width: 100%;
+    min-width: 0;
+}
+
 .disziplinen-cell-button {
     display: block;
     width: 100%;

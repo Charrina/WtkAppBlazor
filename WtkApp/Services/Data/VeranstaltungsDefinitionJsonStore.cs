@@ -75,6 +75,8 @@ public class VeranstaltungsDefinitionJsonStore : IWettkampfDisziplinDaten
                 Disziplinen = [.. v.Disziplinen],
                 Männlich = v.Männlich,
                 Weiblich = v.Weiblich,
+                TeamStärke = v.TeamStärke,
+                TeamStärkeMax = v.TeamStärkeMax,
                 Altersklasse = v.Altersklasse is null ? null : new Alter(v.Altersklasse.GetString())
             };
             wettkaempfe.Add(k);
@@ -82,7 +84,7 @@ public class VeranstaltungsDefinitionJsonStore : IWettkampfDisziplinDaten
         });
 
     public Task UpdateWettkampfdatenAsync(int id, int definitionId, string nummer, string name,
-        Alter? altersklasse, bool männlich, bool weiblich) =>
+        Alter? altersklasse, bool männlich, bool weiblich, int teamStärke, int teamStärkeMax) =>
         UpdateWettkaempfeAsync(definitionId, wettkaempfe =>
         {
             var w = FindWettkampf(wettkaempfe, id);
@@ -91,6 +93,8 @@ public class VeranstaltungsDefinitionJsonStore : IWettkampfDisziplinDaten
             w.Altersklasse = altersklasse;
             w.Männlich = männlich;
             w.Weiblich = weiblich;
+            w.TeamStärke = teamStärke;
+            w.TeamStärkeMax = teamStärkeMax;
             return true;
         });
 

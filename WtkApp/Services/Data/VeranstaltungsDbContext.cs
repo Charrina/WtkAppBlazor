@@ -228,6 +228,30 @@ public class VeranstaltungsDbContext : DbContext
                 command.CommandText = "ALTER TABLE Teilnehmer ADD COLUMN Teamnummer INTEGER NOT NULL DEFAULT 0;";
                 command.ExecuteNonQuery();
             }
+
+            command.CommandText = "PRAGMA table_info('Wettkaempfe');";
+            using var wettkampfReader = command.ExecuteReader();
+            var hasTeamStaerke = false;
+            var hasTeamStaerkeMax = false;
+            while (wettkampfReader.Read())
+            {
+                if (string.Equals(wettkampfReader.GetString(1), "TeamStärke", StringComparison.Ordinal))
+                    hasTeamStaerke = true;
+                if (string.Equals(wettkampfReader.GetString(1), "TeamStärkeMax", StringComparison.Ordinal))
+                    hasTeamStaerkeMax = true;
+            }
+
+            wettkampfReader.Close();
+            if (!hasTeamStaerke)
+            {
+                command.CommandText = "ALTER TABLE Wettkaempfe ADD COLUMN TeamStärke INTEGER NOT NULL DEFAULT 0;";
+                command.ExecuteNonQuery();
+            }
+            if (!hasTeamStaerkeMax)
+            {
+                command.CommandText = "ALTER TABLE Wettkaempfe ADD COLUMN TeamStärkeMax INTEGER NOT NULL DEFAULT 0;";
+                command.ExecuteNonQuery();
+            }
         }
         finally
         {

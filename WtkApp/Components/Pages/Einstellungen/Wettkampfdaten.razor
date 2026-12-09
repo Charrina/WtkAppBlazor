@@ -65,7 +65,10 @@ else if (AusgewaehlteDefinition is { } definition)
                         <th scope="col">Wettkampfname</th>
                         <th scope="col">Disziplinen</th>
                         <th scope="col">Altersklasse</th>
+                        <th scope="col">Jahrgang</th>
                         <th scope="col">Geschlecht</th>
+                        <th scope="col" class="mannschaft-erfassung-column" title="Anzahl an Teilnehmern, die in die Wertung einfließen">Mannschaft<br />Erfassung</th>
+                        <th scope="col" class="mannschaft-max-column" title="Maximale Mannschaftsstärke">Mannschaft<br />Max.</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -95,6 +98,7 @@ else if (AusgewaehlteDefinition is { } definition)
                             <td>
                                 <input class="form-control" aria-label="Altersklasse" placeholder="z. B. 8 oder 12-13" @bind="daten.Altersklasse" @bind:event="oninput" @onblur="() => SpeichernAsync(wettkampf, daten)" />
                             </td>
+                            <td class="jahrgang-column">@daten.Jahrgang</td>
                             <td>
                                 <select class="form-select" aria-label="Geschlecht" @bind="daten.Geschlecht" @onblur="() => SpeichernAsync(wettkampf, daten)">
                                     <option value="">—</option>
@@ -102,6 +106,16 @@ else if (AusgewaehlteDefinition is { } definition)
                                     <option value="w">w</option>
                                     <option value="m/w">m/w</option>
                                 </select>
+                            </td>
+                            <td class="mannschaft-erfassung-column">
+                                <input class="form-control mannschaft-zahl-input" type="number" min="0" step="1" aria-label="Mannschaftserfassung"
+                                       title="Anzahl an Teilnehmern, die in die Wertung einfließen"
+                                       @bind="daten.TeamStärke" @bind:event="oninput" @onblur="() => SpeichernAsync(wettkampf, daten)" />
+                            </td>
+                            <td class="mannschaft-max-column">
+                                <input class="form-control mannschaft-zahl-input" type="number" min="0" step="1" aria-label="Maximale Mannschaftsstärke"
+                                       title="Maximale Mannschaftsstärke"
+                                       @bind="daten.TeamStärkeMax" @bind:event="oninput" @onblur="() => SpeichernAsync(wettkampf, daten)" />
                             </td>
                         </tr>
                     }
@@ -286,7 +300,10 @@ else if (AusgewaehlteDefinition is { } definition)
                 {
                     Nummer = wettkampf.Wettkampfnummer,
                     Name = wettkampf.Wettkampfname,
-                    Altersklasse = wettkampf.Altersklasse?.GetFullString() ?? string.Empty,
+                    Altersklasse = wettkampf.Altersklasse?.GetString() ?? string.Empty,
+                    Jahrgang = wettkampf.Altersklasse?.GetJahrgangString() ?? string.Empty,
+                    TeamStärke = wettkampf.TeamStärke,
+                    TeamStärkeMax = wettkampf.TeamStärkeMax,
                     Geschlecht = (wettkampf.Männlich, wettkampf.Weiblich) switch
                     {
                         (true, true) => "m/w",
@@ -342,21 +359,32 @@ else if (AusgewaehlteDefinition is { } definition)
 
             var männlich = daten.Geschlecht is "m" or "m/w";
             var weiblich = daten.Geschlecht is "w" or "m/w";
+            if (daten.TeamStärke < 0 || daten.TeamStärkeMax < 0)
+            {
+                speicherFehler = "Die Mannschaftsstärken dürfen nicht negativ sein.";
+                return;
+            }
+
             if (nummer == wettkampf.Wettkampfnummer && name == wettkampf.Wettkampfname
                 && alter?.GetString() == wettkampf.Altersklasse?.GetString()
-                && männlich == wettkampf.Männlich && weiblich == wettkampf.Weiblich)
+                && männlich == wettkampf.Männlich && weiblich == wettkampf.Weiblich
+                && daten.TeamStärke == wettkampf.TeamStärke
+                && daten.TeamStärkeMax == wettkampf.TeamStärkeMax)
             {
                 return;
             }
 
             speichert = true;
             await Daten.UpdateWettkampfdatenAsync(wettkampf.Id, wettkampf.VeranstaltungsDefinitionId,
-                nummer, name, alter, männlich, weiblich);
+                nummer, name, alter, männlich, weiblich, daten.TeamStärke, daten.TeamStärkeMax);
             wettkampf.Wettkampfnummer = nummer;
             wettkampf.Wettkampfname = name;
             wettkampf.Altersklasse = alter;
             wettkampf.Männlich = männlich;
             wettkampf.Weiblich = weiblich;
+            wettkampf.TeamStärke = daten.TeamStärke;
+            wettkampf.TeamStärkeMax = daten.TeamStärkeMax;
+            daten.Jahrgang = alter?.GetJahrgangString() ?? string.Empty;
             gespeichert = true;
         }
         catch (InvalidOperationException ex)
@@ -429,6 +457,9 @@ else if (AusgewaehlteDefinition is { } definition)
                 Nummer = wettkampf.Wettkampfnummer,
                 Name = wettkampf.Wettkampfname,
                 Altersklasse = string.Empty,
+                Jahrgang = string.Empty,
+                TeamStärke = wettkampf.TeamStärke,
+                TeamStärkeMax = wettkampf.TeamStärkeMax,
                 Geschlecht = string.Empty
             };
         }
@@ -469,6 +500,9 @@ else if (AusgewaehlteDefinition is { } definition)
                 Nummer = kopie.Wettkampfnummer,
                 Name = kopie.Wettkampfname,
                 Altersklasse = kopie.Altersklasse?.GetString() ?? string.Empty,
+                Jahrgang = kopie.Altersklasse?.GetJahrgangString() ?? string.Empty,
+                TeamStärke = kopie.TeamStärke,
+                TeamStärkeMax = kopie.TeamStärkeMax,
                 Geschlecht = (kopie.Männlich, kopie.Weiblich) switch
                 {
                     (true, true) => "m/w",
@@ -692,6 +726,9 @@ else if (AusgewaehlteDefinition is { } definition)
         public string Nummer { get; set; } = string.Empty;
         public string Name { get; set; } = string.Empty;
         public string Altersklasse { get; set; } = string.Empty;
+        public string Jahrgang { get; set; } = string.Empty;
+        public int TeamStärke { get; set; }
+        public int TeamStärkeMax { get; set; }
         public string Geschlecht { get; set; } = string.Empty;
     }
 }

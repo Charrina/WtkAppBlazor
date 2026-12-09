@@ -11,6 +11,8 @@ public class Wettkampf
     public List<int> Disziplinen { get; set; } = [];
     public bool Männlich { get; set; }
     public bool Weiblich { get; set; }
+    public int TeamStärke { get; set; }
+    public int TeamStärkeMax { get; set; }
     public Alter? Altersklasse { get; set; }
 
     internal bool AlterPassend(int alter)
