@@ -52,6 +52,16 @@ public class VeranstaltungsService
             if (loaded != null && !string.IsNullOrWhiteSpace(loaded.VeranstaltungsDbPath))
             {
                 _veranstaltungsDbService.OpenVeranstaltung(loaded.VeranstaltungsDbPath);
+                var metadaten = _veranstaltungsDbService.LoadVeranstaltungMetadaten();
+                if (metadaten.TryGetValue(nameof(Veranstaltung.IsTeamKampf), out var isTeamKampf))
+                {
+                    if (!bool.TryParse(isTeamKampf, out var parsedIsTeamKampf))
+                    {
+                        throw new InvalidOperationException("Die Teamkampf-Einstellung der Veranstaltung ist ungültig.");
+                    }
+
+                    loaded.IsTeamKampf = parsedIsTeamKampf;
+                }
             }
 
             _currentVeranstaltung = loaded;
@@ -61,7 +71,7 @@ public class VeranstaltungsService
         CurrentVeranstaltungChanged?.Invoke();
     }
 
-    public async Task UpdateVeranstaltungsdatenAsync(string name, string ort, DateTime datum)
+    public async Task UpdateVeranstaltungsdatenAsync(string name, string ort, DateTime datum, bool isTeamKampf)
     {
         int veranstaltungId;
         lock (_sync)
@@ -79,6 +89,11 @@ public class VeranstaltungsService
         veranstaltung.Datum = datum;
         await dbContext.SaveChangesAsync();
 
+        await _veranstaltungsDbService.SaveVeranstaltungMetadaten(new Dictionary<string, string>
+        {
+            { nameof(Veranstaltung.IsTeamKampf), isTeamKampf.ToString() }
+        });
+
         lock (_sync)
         {
             if (_currentVeranstaltungId == veranstaltungId && _currentVeranstaltung is not null)
@@ -86,6 +101,7 @@ public class VeranstaltungsService
                 _currentVeranstaltung.Name = name;
                 _currentVeranstaltung.Ort = ort;
                 _currentVeranstaltung.Datum = datum;
+                _currentVeranstaltung.IsTeamKampf = isTeamKampf;
             }
         }
     }

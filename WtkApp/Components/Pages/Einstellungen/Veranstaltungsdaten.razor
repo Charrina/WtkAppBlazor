@@ -38,6 +38,11 @@ else
             <InputDate id="veranstaltungsdatum" class="form-control" @bind-Value="veranstaltungsdaten.Datum" @onblur="SpeichernAsync" />
         </div>
 
+        <div class="form-check mb-3">
+            <InputCheckbox id="is-team-kampf" class="form-check-input" @bind-Value="veranstaltungsdaten.IsTeamKampf" @bind-Value:after="SpeichernAsync" />
+            <label for="is-team-kampf" class="form-check-label">Teamkampf</label>
+        </div>
+
     </EditForm>
 }
 
@@ -60,6 +65,7 @@ else if (gespeichert)
     private readonly SemaphoreSlim speicherSperre = new(1, 1);
     private bool speichert;
     private bool gespeichert;
+    private int gespeicherungsVersion;
     private string? fehlermeldung;
     protected override void OnInitialized()
     {
@@ -70,7 +76,8 @@ else if (gespeichert)
             {
                 Name = veranstaltung.Name,
                 Ort = veranstaltung.Ort,
-                Datum = veranstaltung.Datum
+                Datum = veranstaltung.Datum,
+                IsTeamKampf = veranstaltung.IsTeamKampf
             };
             editContext = new EditContext(veranstaltungsdaten);
         }
@@ -86,6 +93,8 @@ else if (gespeichert)
         await speicherSperre.WaitAsync();
         try
         {
+            gespeicherungsVersion++;
+            var statusVersion = gespeicherungsVersion;
             gespeichert = false;
             fehlermeldung = null;
             if (!editContext.Validate())
@@ -99,8 +108,10 @@ else if (gespeichert)
             await VeranstaltungsService.UpdateVeranstaltungsdatenAsync(
                 veranstaltungsdaten.Name,
                 veranstaltungsdaten.Ort,
-                veranstaltungsdaten.Datum);
+                veranstaltungsdaten.Datum,
+                veranstaltungsdaten.IsTeamKampf);
             gespeichert = true;
+            _ = GespeichertStatusSpaeterLoeschenAsync(statusVersion);
         }
         catch (InvalidOperationException ex)
         {
@@ -117,6 +128,19 @@ else if (gespeichert)
         }
     }
 
+    private async Task GespeichertStatusSpaeterLoeschenAsync(int statusVersion)
+    {
+        await Task.Delay(1400);
+
+        if (gespeicherungsVersion != statusVersion)
+        {
+            return;
+        }
+
+        gespeichert = false;
+        await InvokeAsync(StateHasChanged);
+    }
+
     private sealed class VeranstaltungsdatenForm
     {
         [Required(ErrorMessage = "Bitte einen Namen eingeben.")]
@@ -126,5 +150,7 @@ else if (gespeichert)
         public string Ort { get; set; } = string.Empty;
 
         public DateTime Datum { get; set; } = DateTime.Today;
+
+        public bool IsTeamKampf { get; set; }
     }
 }

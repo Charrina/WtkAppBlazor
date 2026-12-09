@@ -105,7 +105,8 @@ public class VeranstaltungsDbService : IDisposable
             { nameof(Veranstaltung.Ort), veranstaltung.Ort },
             { nameof(Veranstaltung.Datum), veranstaltung.Datum.ToString("O") }, // ISO 8601 Format
             { nameof(Veranstaltung.Veranstaltungstyp), veranstaltung.Veranstaltungstyp },
-            { nameof(Veranstaltung.VeranstaltungsDefinitionId), veranstaltung.VeranstaltungsDefinitionId.ToString() }
+            { nameof(Veranstaltung.VeranstaltungsDefinitionId), veranstaltung.VeranstaltungsDefinitionId.ToString() },
+            { nameof(Veranstaltung.IsTeamKampf), veranstaltung.IsTeamKampf.ToString() }
         };
     }
 
