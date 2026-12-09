@@ -255,6 +255,24 @@ public class VeranstaltungsDbService : IDisposable
         await context.SaveChangesAsync();
     }
 
+    public async Task UpdateTeilnehmerTeamnummer(string personId, int teamnummer)
+    {
+        EnsureVeranstaltungOpen();
+
+        await using var context = CreateContext();
+        var teilnehmer = await context.Teilnehmer
+            .FirstOrDefaultAsync(t => t.PersonID == personId);
+
+        if (teilnehmer is null)
+        {
+            throw new InvalidOperationException($"Teilnehmer mit PersonID '{personId}' nicht gefunden.");
+        }
+
+        teilnehmer.Teamnummer = Math.Max(0, teamnummer);
+
+        await context.SaveChangesAsync();
+    }
+
     /// <summary>
     /// Öffnet ein Repo mit eigenem DbContext (Unit of Work). Änderungen werden nur mit SaveChangesAsync gespeichert.
     /// </summary>

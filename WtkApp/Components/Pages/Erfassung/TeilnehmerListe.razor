@@ -86,7 +86,12 @@ else
                         <td>@GetVereinsname(eintrag.Vereinsnummer)</td>
                         @if (veranstaltung.IsTeamKampf)
                         {
-                            <td>@eintrag.Teamnummer</td>
+                            <td>
+                                <input type="number" class="form-control form-control-sm" min="0"
+                                       aria-label="Mannschaftsnummer für @eintrag.Vorname @eintrag.Name"
+                                       value="@eintrag.Teamnummer"
+                                       @onchange="async e => await OnTeamnummerChanged(eintrag, e)" />
+                            </td>
                         }
                         <td>
                             <input type="checkbox" class="form-check-input" checked="@eintrag.IstAK"
@@ -556,6 +561,26 @@ else
         var fehlt = e.Value is bool b && b;
         eintrag.Fehlt = fehlt;
         await SaveTeilnehmerFlags(eintrag);
+    }
+
+    private async Task OnTeamnummerChanged(WtkApp.Models.Teilnehmer eintrag, ChangeEventArgs e)
+    {
+        if (!int.TryParse(e.Value?.ToString(), out var teamnummer) || teamnummer < 0)
+        {
+            loadError = "Bitte eine gültige Mannschaftsnummer eingeben.";
+            return;
+        }
+
+        try
+        {
+            await VeranstaltungsDbService.UpdateTeilnehmerTeamnummer(eintrag.PersonID, teamnummer);
+            eintrag.Teamnummer = teamnummer;
+            loadError = null;
+        }
+        catch (Exception ex)
+        {
+            loadError = $"Fehler beim Speichern der Mannschaftsnummer: {ex.Message}";
+        }
     }
 
     private async Task SaveTeilnehmerFlags(WtkApp.Models.Teilnehmer eintrag)
