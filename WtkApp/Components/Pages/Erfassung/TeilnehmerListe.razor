@@ -553,6 +553,15 @@ else
     {
         var istAk = e.Value is bool b && b;
         eintrag.IstAK = istAk;
+
+        var validation = WtkApp.Services.MannschaftsnummerValidator.Validate(teilnehmer, wettkaempfe, eintrag);
+        if (!validation.IsValid)
+        {
+            eintrag.IstAK = !istAk;
+            loadError = validation.ErrorMessage;
+            return;
+        }
+
         await SaveTeilnehmerFlags(eintrag);
     }
 
@@ -568,6 +577,16 @@ else
         if (!int.TryParse(e.Value?.ToString(), out var teamnummer) || teamnummer < 0)
         {
             loadError = "Bitte eine gültige Mannschaftsnummer eingeben.";
+            return;
+        }
+
+        var previousTeamnummer = eintrag.Teamnummer;
+        eintrag.Teamnummer = teamnummer;
+        var validation = WtkApp.Services.MannschaftsnummerValidator.Validate(teilnehmer, wettkaempfe, eintrag);
+        if (!validation.IsValid)
+        {
+            eintrag.Teamnummer = previousTeamnummer;
+            loadError = validation.ErrorMessage;
             return;
         }
 
@@ -703,6 +722,13 @@ StringComparison.OrdinalIgnoreCase)))
         try
         {
             editTeilnehmer.Geburt = NormalizeGeburtFromJahrgang(editTeilnehmer.Geburt);
+
+            var validation = WtkApp.Services.MannschaftsnummerValidator.Validate(teilnehmer, wettkaempfe, editTeilnehmer);
+            if (!validation.IsValid)
+            {
+                editError = validation.ErrorMessage;
+                return;
+            }
 
             if (isNewTeilnehmer)
             {
