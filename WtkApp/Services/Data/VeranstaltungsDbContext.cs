@@ -73,6 +73,11 @@ public class VeranstaltungsDbContext : DbContext
             .HasDefaultValue(0);
 
         modelBuilder.Entity<Teilnehmer>()
+            .Property(t => t.Teamnummer)
+            .IsRequired()
+            .HasDefaultValue(0);
+
+        modelBuilder.Entity<Teilnehmer>()
             .Property(t => t.Wettkampfnummer)
             .IsRequired()
             .HasMaxLength(50);
@@ -194,5 +199,42 @@ public class VeranstaltungsDbContext : DbContext
     {
         // Erstellt die Datenbank und Tabellen falls nicht vorhanden
         Database.EnsureCreated();
+
+        var connection = Database.GetDbConnection();
+        var closeConnection = connection.State != System.Data.ConnectionState.Open;
+        if (closeConnection)
+        {
+            connection.Open();
+        }
+
+        try
+        {
+            using var command = connection.CreateCommand();
+            command.CommandText = "PRAGMA table_info('Teilnehmer');";
+            using var reader = command.ExecuteReader();
+            var hasTeamnummer = false;
+            while (reader.Read())
+            {
+                if (string.Equals(reader.GetString(1), "Teamnummer", StringComparison.OrdinalIgnoreCase))
+                {
+                    hasTeamnummer = true;
+                    break;
+                }
+            }
+
+            reader.Close();
+            if (!hasTeamnummer)
+            {
+                command.CommandText = "ALTER TABLE Teilnehmer ADD COLUMN Teamnummer INTEGER NOT NULL DEFAULT 0;";
+                command.ExecuteNonQuery();
+            }
+        }
+        finally
+        {
+            if (closeConnection)
+            {
+                connection.Close();
+            }
+        }
     }
 }

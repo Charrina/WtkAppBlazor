@@ -64,6 +64,10 @@ else
                     <th>Geschlecht</th>
                     <th>Wettkampfnummer</th>
                     <th>Vereinsname</th>
+                    @if (veranstaltung.IsTeamKampf)
+                    {
+                        <th>Mannschaftsnummer</th>
+                    }
                     <th>Ist AK</th>
                     <th>Fehlt</th>
                 </tr>
@@ -80,6 +84,10 @@ else
                         <td>@eintrag.Geschlecht</td>
                         <td>@eintrag.Wettkampfnummer</td>
                         <td>@GetVereinsname(eintrag.Vereinsnummer)</td>
+                        @if (veranstaltung.IsTeamKampf)
+                        {
+                            <td>@eintrag.Teamnummer</td>
+                        }
                         <td>
                             <input type="checkbox" class="form-check-input" checked="@eintrag.IstAK"
                                    @onchange="async e => await OnIstAkChanged(eintrag, e)" />
@@ -93,7 +101,7 @@ else
                 @if (!FilteredTeilnehmer.Any())
                 {
                     <tr>
-                        <td colspan="9" class="text-center text-body-secondary">Keine Treffer</td>
+                        <td colspan="@(veranstaltung.IsTeamKampf ? 10 : 9)" class="text-center text-body-secondary">Keine Treffer</td>
                     </tr>
                 }
             </tbody>
@@ -217,7 +225,6 @@ else
                                 </div>
                             </div>
                         </div>
-
                         <div class="col-12 col-lg-6">
                             <div class="row g-2 align-items-center">
                                 <label class="col-5 col-form-label">Name</label>
@@ -234,7 +241,6 @@ else
                                 </div>
                             </div>
                         </div>
-
                         <div class="col-12 col-lg-6">
                             <div class="row g-2 align-items-center">
                                 <label class="col-5 col-form-label">Geschlecht</label>
@@ -257,7 +263,6 @@ else
                                 </div>
                             </div>
                         </div>
-
                         <div class="col-12 col-lg-6">
                             <div class="row g-2 align-items-center">
                                 <label class="col-5 col-form-label">Wettkampfnummer</label>
@@ -299,6 +304,21 @@ else
                                 </div>
                             </div>
                         </div>
+                        @if (veranstaltung?.IsTeamKampf == true)
+                        {
+                            <div class="col-12">
+                                <div class="row">
+                                    <div class="col-12 col-lg-6">
+                                        <div class="row g-2 align-items-center">
+                                            <label class="col-5 col-form-label">Mannschaftsnummer</label>
+                                            <div class="col-7">
+                                                <input type="number" class="form-control" @bind="editTeilnehmer.Teamnummer" min="0" />
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        }
 
                         <div class="col-12 col-lg-6">
                             <div class="row g-2 align-items-center">
@@ -672,6 +692,7 @@ StringComparison.OrdinalIgnoreCase)))
                 if (target is not null)
                 {
                     target.Startnummer = editTeilnehmer.Startnummer;
+                    target.Teamnummer = editTeilnehmer.Teamnummer;
                     target.Wettkampfnummer = editTeilnehmer.Wettkampfnummer;
                     target.Name = editTeilnehmer.Name;
                     target.Vorname = editTeilnehmer.Vorname;
@@ -710,6 +731,7 @@ StringComparison.OrdinalIgnoreCase)))
         return new WtkApp.Models.Teilnehmer
         {
             Startnummer = source.Startnummer,
+            Teamnummer = source.Teamnummer,
             Wettkampfnummer = source.Wettkampfnummer,
             PersonID = source.PersonID,
             Name = source.Name,

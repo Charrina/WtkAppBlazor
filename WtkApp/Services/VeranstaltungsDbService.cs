@@ -278,6 +278,7 @@ public class VeranstaltungsDbService : IDisposable
         }
 
         teilnehmer.Startnummer = updatedTeilnehmer.Startnummer;
+        teilnehmer.Teamnummer = updatedTeilnehmer.Teamnummer;
         teilnehmer.Wettkampfnummer = updatedTeilnehmer.Wettkampfnummer;
         teilnehmer.Name = updatedTeilnehmer.Name;
         teilnehmer.Vorname = updatedTeilnehmer.Vorname;
