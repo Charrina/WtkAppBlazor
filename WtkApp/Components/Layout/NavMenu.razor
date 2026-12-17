@@ -9,14 +9,14 @@
 <input type="checkbox" title="Navigation menu" class="navbar-toggler" />
 
 <div class="nav-scrollable" onclick="document.querySelector('.navbar-toggler').click()">
-    <nav @key="currentUri" class="nav flex-column">
+    <nav class="nav flex-column">
         <div class="nav-item px-3">
             <NavLink class="nav-link" href="uebersicht" Match="NavLinkMatch.All">
                 <span class="bi bi-house-door-fill-nav-menu" aria-hidden="true"></span> Übersicht
             </NavLink>
         </div>
-        <details class="nav-group" name="veranstaltungs-navigation" open="@ToggleNavMenu("erfassung")">
-            <summary class="nav-link nav-group-summary" onclick="event.stopPropagation();">
+        <details class="nav-group" open="@ToggleNavMenu("erfassung")">
+            <summary class="nav-link nav-group-summary" @onclick='() => ToggleSection("erfassung")' @onclick:preventDefault @onclick:stopPropagation>
                 <span class="bi bi-list-nested-nav-menu" aria-hidden="true"></span> Erfassung
             </summary>
 
@@ -49,8 +49,8 @@
             </div>
         </details>
 
-        <details class="nav-group" name="veranstaltungs-navigation" open="@ToggleNavMenu("drucken")">
-            <summary class="nav-link nav-group-summary" onclick="event.stopPropagation();">
+        <details class="nav-group" open="@ToggleNavMenu("drucken")">
+            <summary class="nav-link nav-group-summary" @onclick='() => ToggleSection("drucken")' @onclick:preventDefault @onclick:stopPropagation>
                 <span class="bi bi-printer-fill-nav-menu" aria-hidden="true"></span> Drucken
             </summary>
 
@@ -73,8 +73,8 @@
             </div>
         </details>
 
-        <details class="nav-group" name="veranstaltungs-navigation" open="@ToggleNavMenu("benutzer")">
-            <summary class="nav-link nav-group-summary" onclick="event.stopPropagation();">
+        <details class="nav-group" open="@ToggleNavMenu("benutzer")">
+            <summary class="nav-link nav-group-summary" @onclick='() => ToggleSection("benutzer")' @onclick:preventDefault @onclick:stopPropagation>
                 <span class="bi bi-user-fill-nav-menu" aria-hidden="true"></span> Benutzer
             </summary>
 
@@ -97,8 +97,8 @@
             </div>
         </details>
 
-        <details class="nav-group" name="veranstaltungs-navigation" open="@ToggleNavMenu("einstellungen")">
-            <summary class="nav-link nav-group-summary" onclick="event.stopPropagation();">
+        <details class="nav-group" open="@ToggleNavMenu("einstellungen")">
+            <summary class="nav-link nav-group-summary" @onclick='() => ToggleSection("einstellungen")' @onclick:preventDefault @onclick:stopPropagation>
                 <img src="@Assets["icons/settings.svg"]" alt="" aria-hidden="true" class="nav-menu-icon" /> Einstellungen
             </summary>
 
@@ -143,18 +143,45 @@
 @inject WtkApp.Services.VeranstaltungsService VeranstaltungsService
 
 @code{
-    private string currentUri = string.Empty;
+    private string? openSection;
 
     protected override void OnInitialized()
     {
-        currentUri = NavigationManager.Uri;
+        UpdateActiveSection(NavigationManager.Uri);
         NavigationManager.LocationChanged += OnLocationChanged;
     }
 
     private void OnLocationChanged(object? sender, LocationChangedEventArgs e)
     {
-        currentUri = e.Location;
+        UpdateActiveSection(e.Location);
         _ = InvokeAsync(StateHasChanged);
+    }
+
+    private void UpdateActiveSection(string uri)
+    {
+        var path = NavigationManager.ToBaseRelativePath(uri).Split('?', '#')[0];
+        if (path.StartsWith("erfassung", StringComparison.OrdinalIgnoreCase))
+            openSection = "erfassung";
+        else if (path.StartsWith("drucken", StringComparison.OrdinalIgnoreCase))
+            openSection = "drucken";
+        else if (path.StartsWith("benutzer", StringComparison.OrdinalIgnoreCase))
+            openSection = "benutzer";
+        else if (path.StartsWith("einstellungen", StringComparison.OrdinalIgnoreCase))
+            openSection = "einstellungen";
+        else
+            openSection = null;
+    }
+
+    private void ToggleSection(string section)
+    {
+        if (string.Equals(openSection, section, StringComparison.OrdinalIgnoreCase))
+        {
+            openSection = null;
+        }
+        else
+        {
+            openSection = section;
+        }
     }
 
     private void CloseVeranstaltung()
@@ -165,9 +192,7 @@
 
     private bool ToggleNavMenu(string section)
     {
-        var path = NavigationManager.ToBaseRelativePath(currentUri).Split('?', '#')[0];
-        return path.Equals(section, StringComparison.OrdinalIgnoreCase)
-            || path.StartsWith($"{section}/", StringComparison.OrdinalIgnoreCase);
+        return string.Equals(openSection, section, StringComparison.OrdinalIgnoreCase);
     }
 
     public void Dispose()

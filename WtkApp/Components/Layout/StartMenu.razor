@@ -1,4 +1,6 @@
-﻿<div class="top-row ps-3 navbar navbar-dark">
+﻿@implements IDisposable
+
+<div class="top-row ps-3 navbar navbar-dark">
     <div class="container-fluid">
         <a class="navbar-brand" href="">Wettkampf App</a>
     </div>
@@ -27,7 +29,7 @@
         </div>
 
         <details class="nav-group" open="@ToggleNavMenu("einstellungen")">
-            <summary class="nav-link nav-group-summary" onclick="event.stopPropagation();">
+            <summary class="nav-link nav-group-summary" @onclick='() => ToggleSection("einstellungen")' @onclick:preventDefault @onclick:stopPropagation>
                 <img src="@Assets["icons/settings.svg"]" alt="" aria-hidden="true" class="nav-menu-icon" /> Einstellungen
             </summary>
 
@@ -50,10 +52,48 @@
 @inject NavigationManager NavigationManager
 
 @code {
+    private string? openSection;
+
+    protected override void OnInitialized()
+    {
+        UpdateActiveSection(NavigationManager.Uri);
+        NavigationManager.LocationChanged += OnLocationChanged;
+    }
+
+    private void OnLocationChanged(object? sender, LocationChangedEventArgs e)
+    {
+        UpdateActiveSection(e.Location);
+        _ = InvokeAsync(StateHasChanged);
+    }
+
+    private void UpdateActiveSection(string uri)
+    {
+        var path = NavigationManager.ToBaseRelativePath(uri).Split('?', '#')[0];
+        if (path.StartsWith("einstellungen", StringComparison.OrdinalIgnoreCase))
+            openSection = "einstellungen";
+        else
+            openSection = null;
+    }
+
+    private void ToggleSection(string section)
+    {
+        if (string.Equals(openSection, section, StringComparison.OrdinalIgnoreCase))
+        {
+            openSection = null;
+        }
+        else
+        {
+            openSection = section;
+        }
+    }
+
     private bool ToggleNavMenu(string section)
     {
-        var uri = new Uri(NavigationManager.Uri);
-        var path = uri.AbsolutePath.Trim('/');
-        return path.StartsWith(section, StringComparison.OrdinalIgnoreCase);
+        return string.Equals(openSection, section, StringComparison.OrdinalIgnoreCase);
+    }
+
+    public void Dispose()
+    {
+        NavigationManager.LocationChanged -= OnLocationChanged;
     }
 }
