@@ -655,12 +655,22 @@ public class TeilnehmerlistenService
                             .Sum(),
                         StringComparer.OrdinalIgnoreCase);
 
+                    var gewerteteTeilnehmerProDisziplin = disziplinNamenDesWettkampfs.ToDictionary(
+                        name => name,
+                        name => teamMitglieder
+                            .OrderByDescending(m => m.Punkte.TryGetValue(name, out var wert) ? wert : 0m)
+                            .Take(takeCount)
+                            .Select(m => m.Teilnehmer.PersonID)
+                            .ToHashSet(StringComparer.OrdinalIgnoreCase),
+                        StringComparer.OrdinalIgnoreCase);
+
                     return new MannschaftsErgebnis(
                         team.Key.Teamnummer,
                         GetVereinsname(team.Key.Vereinsnummer, vereinsnamen),
                         teamMitglieder,
                         mannschaftsDisziplinen,
-                        mannschaftsDisziplinen.Values.Sum());
+                        mannschaftsDisziplinen.Values.Sum(),
+                        gewerteteTeilnehmerProDisziplin);
                 })
                 .OrderByDescending(m => m.Gesamtpunkte)
                 .ThenBy(m => m.Verein, StringComparer.OrdinalIgnoreCase)
@@ -765,9 +775,15 @@ public class TeilnehmerlistenService
                                                 var name = disziplinNamen.TryGetValue(disziplinId, out var disziplinName)
                                                     ? disziplinName
                                                     : disziplinId.ToString();
-                                                BodyCell(table, mitglied.Punkte.TryGetValue(name, out var wert)
+
+                                                var isGewertet = mannschaft.GewerteteTeilnehmerProDisziplin.TryGetValue(name, out var gewertete)
+                                                    && gewertete.Contains(mitglied.Teilnehmer.PersonID);
+
+                                                var wertText = mitglied.Punkte.TryGetValue(name, out var wert)
                                                     ? wert.ToString("00.00", System.Globalization.CultureInfo.InvariantCulture)
-                                                    : "00.00");
+                                                    : "00.00";
+
+                                                BodyCell(table, wertText, strikethrough: !isGewertet);
                                             }
                                         }
 
@@ -814,7 +830,8 @@ public class TeilnehmerlistenService
         string Verein,
         List<MannschaftsTeilnehmer> Mitglieder,
         Dictionary<string, decimal> Disziplinen,
-        decimal Gesamtpunkte);
+        decimal Gesamtpunkte,
+        Dictionary<string, HashSet<string>> GewerteteTeilnehmerProDisziplin);
 
     private string GetWettkampfInfo(string wettkampfnummer, List<Wettkampf> wettkaempfe)
     {
@@ -847,13 +864,18 @@ public class TeilnehmerlistenService
         return vereinsnummer;
     }
 
-    private static void BodyCell(TableDescriptor table, string text)
+    private static void BodyCell(TableDescriptor table, string text, bool strikethrough = false)
     {
-        table.Cell()
+        var textDescriptor = table.Cell()
             .Border(1)
             .Padding(3)
             .Text(text)
             .FontSize(8);
+
+        if (strikethrough)
+        {
+            textDescriptor.Strikethrough();
+        }
     }
 
     private static void BoldBodyCell(TableDescriptor table, string text)

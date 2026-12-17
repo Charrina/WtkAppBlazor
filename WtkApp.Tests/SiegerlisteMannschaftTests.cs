@@ -256,6 +256,101 @@ public sealed class SiegerlisteMannschaftTests : IDisposable
         }
     }
 
+    [Fact]
+    public async Task SiegerlisteMannschaft_HandlesTeamWithMoreMembersThanTeamStrength_AndGeneratesPdf()
+    {
+        var definition = new VeranstaltungsDefinition
+        {
+            Id = 3,
+            Name = "Team Streichergebnis Cup"
+        };
+        _appDbContext.VeranstaltungsDefinitionen.Add(definition);
+
+        var verein = new Verein { VereinsID = "V01", Vereinsnummer = "V01", Vereinskurzname = "TSV Turnen" };
+        _appDbContext.Vereine.Add(verein);
+        await _appDbContext.SaveChangesAsync();
+
+        var veranstaltungsDbPath = await _veranstaltungsDbService.CreateVeranstaltungsDb(new Veranstaltung
+        {
+            Id = 3,
+            Name = "Team Streichergebnis Veranstaltung",
+            Ort = "Augsburg",
+            Datum = DateTime.Today,
+            VeranstaltungsDefinitionId = 3
+        }, new List<Teilnehmer>
+        {
+            new() { PersonID = "P1", Name = "Eins", Vorname = "Anna", Wettkampfnummer = "301", Vereinsnummer = "V01", Teamnummer = 1 },
+            new() { PersonID = "P2", Name = "Zwei", Vorname = "Bea", Wettkampfnummer = "301", Vereinsnummer = "V01", Teamnummer = 1 },
+            new() { PersonID = "P3", Name = "Drei", Vorname = "Clara", Wettkampfnummer = "301", Vereinsnummer = "V01", Teamnummer = 1 },
+            new() { PersonID = "P4", Name = "Vier", Vorname = "Dora", Wettkampfnummer = "301", Vereinsnummer = "V01", Teamnummer = 1 }
+        });
+
+        var veranstaltung = new Veranstaltung
+        {
+            Id = 3,
+            Name = "Team Streichergebnis Veranstaltung",
+            Ort = "Augsburg",
+            Datum = DateTime.Today,
+            VeranstaltungsDefinitionId = 3,
+            VeranstaltungsDbPath = veranstaltungsDbPath
+        };
+        _appDbContext.Veranstaltungen.Add(veranstaltung);
+        await _appDbContext.SaveChangesAsync();
+
+        await _veranstaltungsService.LoadVeranstaltungAsync(3);
+
+        await using (var vContext = new VeranstaltungsDbContext(veranstaltungsDbPath))
+        {
+            vContext.Wettkaempfe.Add(new Wettkampf
+            {
+                Id = 3,
+                VeranstaltungsDefinitionId = 3,
+                Wettkampfnummer = "301",
+                Wettkampfname = "WK 301",
+                TeamStärke = 2,
+                TeamStärkeMax = 4,
+                Disziplinen = [1, 2]
+            });
+            vContext.Disziplinen.AddRange(
+                new Disziplin { Id = 1, Name = "Sprung", Format = "00.00" },
+                new Disziplin { Id = 2, Name = "Barren", Format = "00.00" }
+            );
+
+            // Sprung best 2: P1 (15.00), P2 (14.00) -> 29.00 (P3: 13.00 and P4: 12.00 strikethrough)
+            // Barren best 2: P4 (16.00), P3 (15.50) -> 31.50 (P1: 10.00 and P2: 11.00 strikethrough)
+            // Total = 29.00 + 31.50 = 60.50
+            vContext.Ergebnisse.AddRange(
+                new Ergebnis { PersonId = "P1", Disziplin = "Sprung", Wert = 15.00m },
+                new Ergebnis { PersonId = "P1", Disziplin = "Barren", Wert = 10.00m },
+                new Ergebnis { PersonId = "P2", Disziplin = "Sprung", Wert = 14.00m },
+                new Ergebnis { PersonId = "P2", Disziplin = "Barren", Wert = 11.00m },
+                new Ergebnis { PersonId = "P3", Disziplin = "Sprung", Wert = 13.00m },
+                new Ergebnis { PersonId = "P3", Disziplin = "Barren", Wert = 15.50m },
+                new Ergebnis { PersonId = "P4", Disziplin = "Sprung", Wert = 12.00m },
+                new Ergebnis { PersonId = "P4", Disziplin = "Barren", Wert = 16.00m }
+            );
+            await vContext.SaveChangesAsync();
+        }
+
+        var resultUrl = await _teilnehmerlistenService.SiegerlisteMannschaft(seitenUmbruch: false, mitTabelle: true);
+        Assert.NotNull(resultUrl);
+
+        var generatedFilePath = Path.Combine(_env.WebRootPath, "pdf", "Mannschafts-Siegerliste.pdf");
+        Assert.True(File.Exists(generatedFilePath));
+
+        using (var pdfDoc = UglyToad.PdfPig.PdfDocument.Open(generatedFilePath))
+        {
+            var page = pdfDoc.GetPage(1);
+            var text = page.Text;
+            Assert.Contains("1. Platz: TSV Turnen – Mannschaft 1", text);
+            Assert.Contains("Anna Eins", text);
+            Assert.Contains("Bea Zwei", text);
+            Assert.Contains("Clara Drei", text);
+            Assert.Contains("Dora Vier", text);
+            Assert.Contains("60.50", text);
+        }
+    }
+
     private sealed class TestFileService : FileService
     {
         private readonly string _root;
