@@ -559,6 +559,263 @@ public class TeilnehmerlistenService
         return SaveFile("Siegerliste.pdf", pdfBytes);
     }
 
+    public async Task<string> SiegerlisteMannschaft(bool seitenUmbruch, bool mitTabelle, string? wettkampfnummer = null)
+    {
+        if (!_veranstaltungsDbService.IsVeranstaltungOpen)
+        {
+            throw new InvalidOperationException("Es ist keine Veranstaltung geladen.");
+        }
+
+        var definition = await _appDataRepo.GetVeranstaltungsDefinition(_veranstaltungsService?.CurrentVeranstaltung?.VeranstaltungsDefinitionId);
+        var mannschaftswettkaempfe = definition.Wettkaempfe
+            .Where(w => w.TeamStärke > 0)
+            .Where(w => string.IsNullOrWhiteSpace(wettkampfnummer) ||
+                        string.Equals(w.Wettkampfnummer, wettkampfnummer, StringComparison.OrdinalIgnoreCase))
+            .OrderBy(w => w.Wettkampfnummer, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+        if (mannschaftswettkaempfe.Count == 0)
+        {
+            throw new InvalidOperationException("Für den ausgewählten Wettkampf ist keine Mannschaftswertung eingerichtet.");
+        }
+
+        var wettkampfnummern = mannschaftswettkaempfe
+            .Select(w => w.Wettkampfnummer)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var teilnehmer = _veranstaltungsDbService.LoadTeilnehmer()
+            .Where(t => wettkampfnummern.Contains(t.Wettkampfnummer))
+            .Where(t => t.Teamnummer > 0 && !t.IstAK && !t.Fehlt)
+            .ToList();
+
+        var vereinsnummern = teilnehmer
+            .Select(t => t.Vereinsnummer)
+            .Where(v => !string.IsNullOrWhiteSpace(v))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+        var vereine = await _appDataRepo.GetVereine(vereinsnummern);
+        var vereinsnamen = vereine.ToDictionary(
+            v => v.Vereinsnummer,
+            v => v.Vereinskurzname,
+            StringComparer.OrdinalIgnoreCase);
+
+        var ergebnisse = await _veranstaltungsDbService.GetErgebnisseByTeilnehmerIdsAsync(
+            teilnehmer.Select(t => t.PersonID).ToList());
+        var ergebnisseNachTeilnehmer = ergebnisse
+            .GroupBy(e => e.PersonId)
+            .ToDictionary(
+                g => g.Key,
+                g => g.GroupBy(e => e.Disziplin, StringComparer.OrdinalIgnoreCase)
+                    .ToDictionary(
+                        disziplin => disziplin.Key,
+                        disziplin => disziplin.Sum(e => Math.Round(e.Wert, 3, MidpointRounding.ToZero)),
+                        StringComparer.OrdinalIgnoreCase));
+
+        var disziplinIds = mannschaftswettkaempfe
+            .SelectMany(w => w.Disziplinen)
+            .Distinct()
+            .ToList();
+        var disziplinen = await _appDataRepo.GetDisziplinenByIdsAsync(disziplinIds);
+        var disziplinNamen = disziplinen.ToDictionary(d => d.Id, d => d.Name ?? d.Id.ToString());
+
+        var wettkampfErgebnisse = new List<(Wettkampf Wettkampf, List<MannschaftsErgebnis> Mannschaften)>();
+        foreach (var wettkampf in mannschaftswettkaempfe)
+        {
+            var disziplinNamenDesWettkampfs = wettkampf.Disziplinen
+                .Select(id => disziplinNamen.TryGetValue(id, out var name) ? name : id.ToString())
+                .ToList();
+            var takeCount = wettkampf.TeamStärke > 0 ? wettkampf.TeamStärke : int.MaxValue;
+
+            var mannschaften = teilnehmer
+                .Where(t => string.Equals(t.Wettkampfnummer, wettkampf.Wettkampfnummer, StringComparison.OrdinalIgnoreCase))
+                .GroupBy(t => new { t.Vereinsnummer, t.Teamnummer })
+                .Select(team =>
+                {
+                    var teamMitglieder = team
+                        .Select(t =>
+                        {
+                            var punkte = ergebnisseNachTeilnehmer.TryGetValue(t.PersonID, out var personErgebnisse)
+                                ? personErgebnisse
+                                : new Dictionary<string, decimal>(StringComparer.OrdinalIgnoreCase);
+                            var gesamtpunkte = disziplinNamenDesWettkampfs.Sum(name => punkte.TryGetValue(name, out var wert) ? wert : 0m);
+                            return new MannschaftsTeilnehmer(
+                                t,
+                                punkte,
+                                gesamtpunkte);
+                        })
+                        .OrderBy(m => m.Teilnehmer.Name, StringComparer.OrdinalIgnoreCase)
+                        .ThenBy(m => m.Teilnehmer.Vorname, StringComparer.OrdinalIgnoreCase)
+                        .ToList();
+
+                    var mannschaftsDisziplinen = disziplinNamenDesWettkampfs.ToDictionary(
+                        name => name,
+                        name => teamMitglieder
+                            .Select(m => m.Punkte.TryGetValue(name, out var wert) ? wert : 0m)
+                            .OrderByDescending(wert => wert)
+                            .Take(takeCount)
+                            .Sum(),
+                        StringComparer.OrdinalIgnoreCase);
+
+                    return new MannschaftsErgebnis(
+                        team.Key.Teamnummer,
+                        GetVereinsname(team.Key.Vereinsnummer, vereinsnamen),
+                        teamMitglieder,
+                        mannschaftsDisziplinen,
+                        mannschaftsDisziplinen.Values.Sum());
+                })
+                .OrderByDescending(m => m.Gesamtpunkte)
+                .ThenBy(m => m.Verein, StringComparer.OrdinalIgnoreCase)
+                .ThenBy(m => m.Teamnummer)
+                .ToList();
+
+            wettkampfErgebnisse.Add((wettkampf, mannschaften));
+        }
+
+        var veranstaltung = _veranstaltungsService?.CurrentVeranstaltung;
+        var veranstaltungsName = string.IsNullOrWhiteSpace(veranstaltung?.Name) ? "Mannschafts-Siegerliste" : veranstaltung.Name;
+        var ortDatum = veranstaltung is null
+            ? string.Empty
+            : $"{veranstaltung.Ort}, {veranstaltung.Datum:dd.MM.yyyy}";
+
+        var pdfBytes = Document.Create(container =>
+        {
+            container.Page(page =>
+            {
+                if (mitTabelle)
+                    page.Size(PageSizes.A4.Landscape());
+                else
+                    page.Size(PageSizes.A4.Portrait());
+                page.Margin(1.2f, Unit.Centimetre);
+                page.PageColor(Colors.White);
+
+                page.Header().Column(column =>
+                {
+                    column.Item().Row(row =>
+                    {
+                        row.RelativeItem().Text(veranstaltungsName).FontSize(16).Bold();
+                        row.RelativeItem().AlignRight().Text(ortDatum).FontSize(11);
+                    });
+                });
+
+                page.Content().Column(content =>
+                {
+                    for (var index = 0; index < wettkampfErgebnisse.Count; index++)
+                    {
+                        var (wettkampf, mannschaften) = wettkampfErgebnisse[index];
+                        content.Item()
+                            .PaddingTop(0.35f, Unit.Centimetre)
+                            .Text(GetWettkampfInfo(wettkampf.Wettkampfnummer, definition.Wettkaempfe))
+                            .FontSize(12)
+                            .Bold();
+
+                        if (mannschaften.Count == 0)
+                        {
+                            content.Item().Text("Keine Mannschaften mit gültiger Mannschaftsnummer vorhanden.").FontSize(9);
+                        }
+                        else
+                        {
+                            foreach (var mannschaft in mannschaften)
+                            {
+                                var platz = (mannschaften.Count(m => m.Gesamtpunkte > mannschaft.Gesamtpunkte) + 1).ToString();
+                                content.Item()
+                                    .PaddingTop(0.35f, Unit.Centimetre)
+                                    .Text($"{platz}. Platz: {mannschaft.Verein} – Mannschaft {mannschaft.Teamnummer}")
+                                    .FontSize(10)
+                                    .Bold();
+
+                                content.Item().PaddingBottom(0.1f, Unit.Centimetre).Table(table =>
+                                {
+                                    table.ColumnsDefinition(columns =>
+                                    {
+                                        columns.RelativeColumn(2f);
+                                        if (mitTabelle)
+                                        {
+                                            foreach (var _ in wettkampf.Disziplinen)
+                                                columns.RelativeColumn(1f);
+                                        }
+                                        columns.RelativeColumn(1f);
+                                    });
+
+                                    table.Header(header =>
+                                    {
+                                        header.Cell().Background(Colors.Grey.Lighten1).Border(1).Padding(4).Text("Teilnehmer").FontSize(9).Bold();
+                                        if (mitTabelle)
+                                        {
+                                            foreach (var disziplinId in wettkampf.Disziplinen)
+                                            {
+                                                var name = disziplinNamen.TryGetValue(disziplinId, out var disziplinName)
+                                                    ? disziplinName
+                                                    : disziplinId.ToString();
+                                                header.Cell().Background(Colors.Grey.Lighten1).Border(1).Padding(4).Text(name).FontSize(9).Bold();
+                                            }
+                                        }
+                                        header.Cell().Background(Colors.Grey.Lighten1).Border(1).Padding(4).Text("Gesamt").FontSize(9).Bold();
+                                    });
+
+                                    foreach (var mitglied in mannschaft.Mitglieder)
+                                    {
+                                        var teilnehmerName = string.IsNullOrWhiteSpace(mitglied.Teilnehmer.Vorname)
+                                            ? mitglied.Teilnehmer.Name
+                                            : $"{mitglied.Teilnehmer.Vorname} {mitglied.Teilnehmer.Name}";
+                                        BodyCell(table, teilnehmerName);
+
+                                        if (mitTabelle)
+                                        {
+                                            foreach (var disziplinId in wettkampf.Disziplinen)
+                                            {
+                                                var name = disziplinNamen.TryGetValue(disziplinId, out var disziplinName)
+                                                    ? disziplinName
+                                                    : disziplinId.ToString();
+                                                BodyCell(table, mitglied.Punkte.TryGetValue(name, out var wert)
+                                                    ? wert.ToString("00.00", System.Globalization.CultureInfo.InvariantCulture)
+                                                    : "00.00");
+                                            }
+                                        }
+
+                                        BodyCell(table, mitglied.Gesamtpunkte.ToString("00.00", System.Globalization.CultureInfo.InvariantCulture));
+                                    }
+
+                                    BoldBodyCell(table, "Mannschaft");
+                                    if (mitTabelle)
+                                    {
+                                        foreach (var disziplinId in wettkampf.Disziplinen)
+                                        {
+                                            var name = disziplinNamen.TryGetValue(disziplinId, out var disziplinName)
+                                                ? disziplinName
+                                                : disziplinId.ToString();
+                                            BoldBodyCell(table, mannschaft.Disziplinen.TryGetValue(name, out var wert)
+                                                ? wert.ToString("00.00", System.Globalization.CultureInfo.InvariantCulture)
+                                                : "00.00");
+                                        }
+                                    }
+                                    BoldBodyCell(table, mannschaft.Gesamtpunkte.ToString("00.00", System.Globalization.CultureInfo.InvariantCulture));
+                                });
+                            }
+                        }
+
+                        if (seitenUmbruch && index < wettkampfErgebnisse.Count - 1)
+                        {
+                            content.Item().PageBreak();
+                        }
+                    }
+                });
+            });
+        }).GeneratePdf();
+
+        return SaveFile("Mannschafts-Siegerliste.pdf", pdfBytes);
+    }
+
+    private sealed record MannschaftsTeilnehmer(
+        Teilnehmer Teilnehmer,
+        Dictionary<string, decimal> Punkte,
+        decimal Gesamtpunkte);
+
+    private sealed record MannschaftsErgebnis(
+        int Teamnummer,
+        string Verein,
+        List<MannschaftsTeilnehmer> Mitglieder,
+        Dictionary<string, decimal> Disziplinen,
+        decimal Gesamtpunkte);
+
     private string GetWettkampfInfo(string wettkampfnummer, List<Wettkampf> wettkaempfe)
     {
         if (string.IsNullOrWhiteSpace(wettkampfnummer))
@@ -597,6 +854,17 @@ public class TeilnehmerlistenService
             .Padding(3)
             .Text(text)
             .FontSize(8);
+    }
+
+    private static void BoldBodyCell(TableDescriptor table, string text)
+    {
+        table.Cell()
+            .Background(Colors.Grey.Lighten2)
+            .Border(1)
+            .Padding(3)
+            .Text(text)
+            .FontSize(8)
+            .Bold();
     }
 
     private string SaveFile(string filename, byte[] pdfBytes)

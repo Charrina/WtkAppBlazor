@@ -59,12 +59,29 @@
                         </button>
                     </div>
                 </div>
-                <button type="button"
-                        class="listen-menu-item listen-menu-header @(selectedBereich == "sieger" ? "active" : null)"
-                        @onclick='() => SelectAnsicht("sieger", "")'>
-                    <span class="listen-menu-dot" aria-hidden="true"></span>
-                    Siegerlisten
-                </button>
+                <div class="listen-menu-group">
+                    <button type="button"
+                            class="listen-menu-item listen-menu-header @(selectedBereich == "sieger" ? "active" : null)"
+                            @onclick='() => SelectAnsicht("sieger", "einzel")'>
+                        <span class="listen-menu-dot" aria-hidden="true"></span>
+                        Siegerlisten
+                    </button>
+                    @if (HatMannschaftswettkampf)
+                    {
+                        <div class="listen-submenu" aria-label="Unterpunkte Siegerlisten">
+                            <button type="button"
+                                    class="listen-submenu-item @(selectedBereich == "sieger" && selectedAnsicht == "einzel" ? "active" : null)"
+                                    @onclick='() => SelectAnsicht("sieger", "einzel")'>
+                                Einzelliste
+                            </button>
+                            <button type="button"
+                                    class="listen-submenu-item @(selectedBereich == "sieger" && selectedAnsicht == "mannschaft" ? "active" : null)"
+                                    @onclick='() => SelectAnsicht("sieger", "mannschaft")'>
+                                Mannschaftsliste
+                            </button>
+                        </div>
+                    }
+                </div>
             </nav>
         </div>
     </aside>
@@ -169,7 +186,8 @@
                         </div>
                     </fieldset>
                 }
-                else if (selectedBereich == "sieger")
+                else if (selectedBereich == "sieger" &&
+                         (selectedAnsicht == "einzel" || selectedAnsicht == "mannschaft"))
                 {
                     <fieldset class="listen-radio-group">
                         <label class="form-label mb-2" for="wettkampf-filter">Wettkampf</label>
@@ -255,6 +273,7 @@
     private bool isPrinting;
     private string? printError;
     private string? previewPdfUrl;
+    private bool HatMannschaftswettkampf => wettkaempfe.Any(w => w.TeamStärke > 0);
 
     protected override async Task OnInitializedAsync()
     {
@@ -296,9 +315,16 @@
                 return;
             }
 
-            if (selectedBereich == "sieger")
+            if (selectedBereich == "sieger" && selectedAnsicht == "einzel")
             {
                 var pdfPath = await TeilnehmerlistenService.Siegerliste(seitenUmbruch, !mitTabelle, selectedSiegerWettkampf);
+                previewPdfUrl = $"{pdfPath}?ts={DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()}";
+                return;
+            }
+
+            if (selectedBereich == "sieger" && selectedAnsicht == "mannschaft")
+            {
+                var pdfPath = await TeilnehmerlistenService.SiegerlisteMannschaft(seitenUmbruch, !mitTabelle, selectedSiegerWettkampf);
                 previewPdfUrl = $"{pdfPath}?ts={DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()}";
                 return;
             }
