@@ -1,0 +1,41 @@
+﻿<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="100%" height="100%">
+  <defs>
+    <linearGradient id="bgGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#1d4ed8" />
+      <stop offset="50%" stop-color="#2563eb" />
+      <stop offset="100%" stop-color="#0284c7" />
+    </linearGradient>
+    <linearGradient id="goldGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#f59e0b" />
+      <stop offset="100%" stop-color="#fbbf24" />
+    </linearGradient>
+  </defs>
+
+  <!-- Background App Badge Squircle -->
+  <rect width="128" height="128" rx="28" fill="url(#bgGrad)" />
+
+  <!-- Gold Dynamic Energy / Floor Exercise Arc -->
+  <path d="M 14 108 C 46 122, 86 112, 116 70" fill="none" stroke="url(#goldGrad)" stroke-width="7" stroke-linecap="round" />
+
+  <!-- Gymnast Head -->
+  <circle cx="78" cy="24" r="13" fill="#ffffff" />
+
+  <!-- Trailing Arm -->
+  <path d="M 64 42 C 48 36, 30 31, 14 31 C 10 31, 8 35, 12 38 C 26 43, 42 50, 56 56 Z" fill="#ffffff" />
+
+  <!-- Leading Arm (Reaching up in flight) -->
+  <path d="M 72 34 C 82 25, 96 15, 110 8 C 114 6, 116 10, 112 14 C 100 27, 88 38, 76 46 Z" fill="#ffffff" />
+
+  <!-- Solid Athletic Torso & Grand Jeté Split Legs -->
+  <path d="M 72 34 
+           C 64 46, 54 58, 44 70 
+           C 32 82, 20 92, 8 98 
+           C 5 100, 7 104, 12 102 
+           C 26 96, 42 84, 54 72 
+           C 62 80, 76 88, 92 94 
+           C 106 98, 118 100, 122 100 
+           C 125 100, 125 96, 121 94 
+           C 108 88, 92 78, 80 66 
+           C 72 56, 68 46, 72 34 
+           Z" fill="#ffffff" />
+</svg>
