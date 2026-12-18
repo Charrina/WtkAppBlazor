@@ -19,6 +19,6 @@ public sealed class UpdateCheckServiceTests
 	public void DownloadBase_And_RawBase_PointToGitHub()
 	{
 		Assert.Equal("https://github.com/Charrina/WtkAppBlazor/tree/main/publish/", UpdateCheckService.DownloadBase);
-		Assert.Equal("https://raw.githubusercontent.com/Charrina/WtkAppBlazor/main/publish/", UpdateCheckService.RawBase);
+		Assert.Equal("https://github.com/Charrina/WtkAppBlazor/raw/main/publish/", UpdateCheckService.RawBase);
 	}
 }

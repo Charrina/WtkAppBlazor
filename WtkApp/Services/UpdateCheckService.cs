@@ -11,7 +11,7 @@ public partial class UpdateCheckService(ILogger<UpdateCheckService> logger) : Ba
 {
 	private const string ApiBase = "https://api.github.com/repos/Charrina/WtkAppBlazor/contents/publish/";
 	public const string DownloadBase = "https://github.com/Charrina/WtkAppBlazor/tree/main/publish/";
-	public const string RawBase = "https://raw.githubusercontent.com/Charrina/WtkAppBlazor/main/publish/";
+	public const string RawBase = "https://github.com/Charrina/WtkAppBlazor/raw/main/publish/";
 
 	public bool NeuereVersionVerfuegbar { get; private set; }
 	public Version? NeuesteVersion { get; private set; }
