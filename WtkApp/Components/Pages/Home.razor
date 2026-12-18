@@ -2,20 +2,48 @@
 @rendermode InteractiveServer
 @layout StartLayout
 @using Microsoft.EntityFrameworkCore
+@using Microsoft.AspNetCore.Components.Authorization
 @using WtkApp.Models
 @using System.Diagnostics
 @inject WtkApp.Services.Data.AppDataDbContext Db
 @inject WtkApp.Services.VeranstaltungsService VeranstaltungsService
 @inject NavigationManager Navigation
 @inject WtkApp.Services.UpdateCheckService UpdateCheck
+@inject WtkApp.Services.UpdateInstallService Updater
+@implements IDisposable
 
 <PageTitle>Home</PageTitle>
 
+@if (_updateFehler is not null)
+{
+	<div class="alert alert-danger">@_updateFehler</div>
+}
+
 @if (UpdateCheck.NeuereVersionVerfuegbar)
 {
-	<div class="alert alert-warning d-flex justify-content-between align-items-center" role="status">
+	<div class="alert alert-warning d-flex justify-content-between align-items-center flex-wrap gap-2" role="status">
 		<div>Neuere Version erhältlich (@UpdateCheck.NeuesteVersion)</div>
-		<a class="btn btn-sm btn-warning text-nowrap" href="@UpdateCheck.DownloadUrl" target="_blank" rel="noopener noreferrer">Update</a>
+		<div class="d-flex align-items-center">
+			<AuthorizeView Roles="Admin">
+				@if (IsLocalhost && Updater.UpdateMoeglich)
+				{
+					@if (Updater.LaeuftGerade)
+					{
+						<span>@Updater.Status @(Updater.Fortschritt.ToString("P0"))</span>
+					}
+					else if (_bestaetigen)
+					{
+						<span>Die App wird beendet und neu gestartet. Fortfahren?</span>
+						<button class="btn btn-sm btn-danger ms-2 text-nowrap" @onclick="UpdateStarten">Ja, jetzt updaten</button>
+						<button class="btn btn-sm btn-secondary ms-1 text-nowrap" @onclick="() => _bestaetigen = false">Abbrechen</button>
+					}
+					else
+					{
+						<button class="btn btn-sm btn-warning text-nowrap" @onclick="() => _bestaetigen = true">Jetzt updaten</button>
+					}
+				}
+			</AuthorizeView>
+		</div>
 	</div>
 }
 
@@ -94,11 +122,14 @@ else
 	private readonly List<Veranstaltung> veranstaltungen = [];
 	private bool isLoading = true;
 	private string? loadError;
+	private string? _updateFehler;
+	private bool _bestaetigen;
 	private int? hoveredVeranstaltungId;
 	private int? openMenuId;
 
 	protected override async Task OnInitializedAsync()
 	{
+		Updater.Changed += OnUpdaterChanged;
 		try
 		{
 			await Db.Database.EnsureCreatedAsync();
@@ -119,6 +150,35 @@ else
 		finally
 		{
 			isLoading = false;
+		}
+	}
+
+	private void OnUpdaterChanged() => _ = InvokeAsync(StateHasChanged);
+
+	public void Dispose() => Updater.Changed -= OnUpdaterChanged;
+
+	private async Task UpdateStarten()
+	{
+		_updateFehler = null;
+		_bestaetigen = false;
+		if (!IsLocalhost) return;
+		try
+		{
+			await Updater.DownloadUndInstallierenAsync();
+		}
+		catch (Exception ex)
+		{
+			_updateFehler = $"Update fehlgeschlagen: {ex.Message}";
+		}
+	}
+
+	private bool IsLocalhost
+	{
+		get
+		{
+			var host = new Uri(Navigation.BaseUri).Host;
+			return host.Equals("localhost", StringComparison.OrdinalIgnoreCase)
+				|| (System.Net.IPAddress.TryParse(host.Trim('[', ']'), out var ip) && System.Net.IPAddress.IsLoopback(ip));
 		}
 	}
 
