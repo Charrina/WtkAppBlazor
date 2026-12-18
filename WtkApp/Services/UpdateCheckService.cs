@@ -5,13 +5,13 @@ using System.Text.RegularExpressions;
 namespace WtkApp.Services;
 
 /// <summary>
-/// Prüft beim Start, ob auf Codeberg eine neuere Version veröffentlicht wurde.
+/// Prüft beim Start, ob auf GitHub eine neuere Version veröffentlicht wurde.
 /// </summary>
 public partial class UpdateCheckService(ILogger<UpdateCheckService> logger) : BackgroundService
 {
-	private const string ApiBase = "https://codeberg.org/api/v1/repos/Charrina/WtkBlazorApp/contents/publish/";
-	public const string DownloadBase = "https://codeberg.org/Charrina/WtkBlazorApp/src/branch/main/publish/";
-	public const string RawBase = "https://codeberg.org/Charrina/WtkBlazorApp/raw/branch/main/publish/";
+	private const string ApiBase = "https://api.github.com/repos/Charrina/WtkAppBlazor/contents/publish/";
+	public const string DownloadBase = "https://github.com/Charrina/WtkAppBlazor/tree/main/publish/";
+	public const string RawBase = "https://raw.githubusercontent.com/Charrina/WtkAppBlazor/main/publish/";
 
 	public bool NeuereVersionVerfuegbar { get; private set; }
 	public Version? NeuesteVersion { get; private set; }

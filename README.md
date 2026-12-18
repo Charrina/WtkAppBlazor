@@ -62,12 +62,12 @@ Geräten (z. B. Kampfrichter-Tablets) gleichzeitig genutzt werden kann.
 
 ### Windows
 Den aktuellen Installer (`Setup.exe`) von der
-[Releases-Seite](../../branch/main/publish/Windows/output) herunterladen und ausführen.
+[Releases-Seite](https://github.com/Charrina/WtkAppBlazor/tree/main/publish/Windows/output) herunterladen und ausführen.
 Nach dem Start öffnet sich die App automatisch im Browser.
 
 ### Linux
 Pakete für Debian/Ubuntu (`.deb`), Fedora/RHEL/openSUSE (`.rpm`) sowie ein
-portables Archiv (`.tar.gz`) stehen auf der [Releases-Seite](../../branch/main/publish/Linux/output) bereit.
+portables Archiv (`.tar.gz`) stehen auf der [Releases-Seite](https://github.com/Charrina/WtkAppBlazor/tree/main/publish/Linux/output) bereit.
 
 ```bash
 sudo apt install ./wtkapp_<version>_amd64.deb
